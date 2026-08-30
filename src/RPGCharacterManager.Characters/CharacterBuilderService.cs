@@ -492,6 +492,8 @@ public sealed class CharacterBuilderService : ICharacterBuilderService
             BaseValues = new Dictionary<Guid, double>(draft.AttributeBaseValues),
             AttributeOverrides = new Dictionary<Guid, double>(draft.AttributeOverrides),
             SkillProficiencies = GetSkillProficiencies(draft, skills),
+            SkillLevels = GetSkillLevels(draft, skills),
+            SkillBonuses = GetSkillBonuses(draft, skills),
             TextVariables = selection.Variables,
             Tags = selection.Tags,
             Bonuses = bonuses,
@@ -667,6 +669,33 @@ public sealed class CharacterBuilderService : ICharacterBuilderService
         return skills.ToDictionary(
             skill => skill.Id,
             skill => stored.TryGetValue(skill.Id, out var level) && level > 0 ? level : 1);
+    }
+
+    /// <summary>
+    /// Возвращает уровни развития навыков. Старым персонажам, созданным до
+    /// появления этой настройки, назначается первый уровень без прибавки.
+    /// </summary>
+    private static Dictionary<Guid, int> GetSkillLevels(
+        CharacterDraft draft,
+        IReadOnlyList<Skill> skills)
+    {
+        var stored = draft.Character.Skills.ToDictionary(skill => skill.SkillId, skill => skill.SkillLevel);
+
+        return skills.ToDictionary(
+            skill => skill.Id,
+            skill => stored.TryGetValue(skill.Id, out var level) && level > 0 ? level : 1);
+    }
+
+    /// <summary>Возвращает авторские прибавки к выбранным навыкам.</summary>
+    private static Dictionary<Guid, double> GetSkillBonuses(
+        CharacterDraft draft,
+        IReadOnlyList<Skill> skills)
+    {
+        var stored = draft.Character.Skills.ToDictionary(skill => skill.SkillId, skill => skill.Bonus);
+
+        return skills.ToDictionary(
+            skill => skill.Id,
+            skill => stored.TryGetValue(skill.Id, out var bonus) ? bonus : 0);
     }
 
     /// <summary>

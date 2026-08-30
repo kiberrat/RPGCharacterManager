@@ -57,6 +57,7 @@ public sealed record SheetAttributeValue(
 /// <param name="Name">Название навыка.</param>
 /// <param name="Category">Раздел листа.</param>
 /// <param name="ProficiencyLevel">Уровень владения навыком.</param>
+/// <param name="SkillLevel">Уровень развития навыка.</param>
 /// <param name="Bonus">Дополнительный бонус, заданный пользователем.</param>
 /// <param name="Value">Итоговое значение навыка.</param>
 /// <param name="LinkedAttributeName">Название связанной характеристики.</param>
@@ -67,6 +68,7 @@ public sealed record SheetSkill(
     string Name,
     string Category,
     int ProficiencyLevel,
+    int SkillLevel,
     double Bonus,
     double Value,
     string? LinkedAttributeName,

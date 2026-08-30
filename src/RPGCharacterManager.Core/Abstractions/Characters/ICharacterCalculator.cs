@@ -32,6 +32,12 @@ public static class CharacterVariables
     /// <summary>Уровень владения навыком внутри его формулы.</summary>
     public const string Proficiency = "владение";
 
+    /// <summary>Уровень развития навыка внутри его формулы.</summary>
+    public const string SkillLevel = "уровень_навыка";
+
+    /// <summary>Автоматическая прибавка за уровень развития навыка.</summary>
+    public const string SkillLevelBonus = "бонус_уровня_навыка";
+
     /// <summary>Модификатор связанной характеристики внутри формулы навыка.</summary>
     public const string LinkedModifier = "характеристика";
 
@@ -176,6 +182,14 @@ public sealed record CharacterCalculationInput
     /// <summary>Уровни владения навыками, сопоставленные идентификатору навыка.</summary>
     public IReadOnlyDictionary<Guid, int> SkillProficiencies { get; init; } =
         new Dictionary<Guid, int>();
+
+    /// <summary>Уровни развития навыков, сопоставленные идентификатору навыка.</summary>
+    public IReadOnlyDictionary<Guid, int> SkillLevels { get; init; } =
+        new Dictionary<Guid, int>();
+
+    /// <summary>Авторские бонусы навыков, сопоставленные идентификатору навыка.</summary>
+    public IReadOnlyDictionary<Guid, double> SkillBonuses { get; init; } =
+        new Dictionary<Guid, double>();
 
     /// <summary>Текстовые переменные: выбранные раса, класс, подкласс, происхождение.</summary>
     public IReadOnlyDictionary<string, string> TextVariables { get; init; } =

@@ -13,7 +13,7 @@
   <Panel DataContext="{Binding Sheet}" x:DataType="vm:CharacterSheetViewModel">
   <DockPanel Margin="0,10,0,0">
 
-    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,10">
+      <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,10">
       <StackPanel Orientation="Horizontal" Spacing="6">
         <Button Content="Добавить навык" Command="{Binding ToggleSkillPickerCommand}" />
         <TextBlock Classes="Вторичный" VerticalAlignment="Center"
@@ -46,7 +46,13 @@
                   HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
-    </StackPanel>
+      </StackPanel>
+
+      <TextBlock DockPanel.Dock="Top"
+                 Margin="0,0,0,10"
+                 Classes="Вторичный"
+                 TextWrapping="Wrap"
+                 Text="Уровень навыка: 1-й = +0, 2-й = +2, 3-й = +4 и далее по +2. Владение: 0 — нет, 1 — владение, 2 — экспертность." />
 
     <Border Classes="Карточка">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -64,7 +70,7 @@
                   <ItemsControl ItemsSource="{Binding Rows}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="charactersVm:SheetSkillRowViewModel">
-                        <Grid ColumnDefinitions="240,100,100,*,Auto" Margin="0,3">
+                        <Grid ColumnDefinitions="220,90,105,95,*,Auto" Margin="0,3">
                           <StackPanel Grid.Column="0" Spacing="1" Margin="0,0,10,0">
                             <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Hint}"
@@ -73,18 +79,34 @@
                                        IsVisible="{Binding HasHint}" />
                           </StackPanel>
 
-                          <TextBox Grid.Column="1" Text="{Binding ProficiencyText}"
-                                   Watermark="владение" />
-                          <TextBox Grid.Column="2" Text="{Binding BonusText}"
-                                   Margin="6,0,0,0" Watermark="бонус" />
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="Уровень" Classes="Вторичный"
+                                       FontSize="{DynamicResource AppFontSizeSmall}" />
+                            <TextBox Text="{Binding SkillLevelText}" Watermark="1" />
+                            <TextBlock Text="{Binding SkillLevelBonusText}" Classes="Вторичный"
+                                       HorizontalAlignment="Center"
+                                       FontSize="{DynamicResource AppFontSizeSmall}" />
+                          </StackPanel>
 
-                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4"
+                          <StackPanel Grid.Column="2" Spacing="2" Margin="6,0,0,0">
+                            <TextBlock Text="Владение (0–2)" Classes="Вторичный"
+                                       FontSize="{DynamicResource AppFontSizeSmall}" />
+                            <TextBox Text="{Binding ProficiencyText}" Watermark="0" />
+                          </StackPanel>
+
+                          <StackPanel Grid.Column="3" Spacing="2" Margin="6,0,0,0">
+                            <TextBlock Text="Свой бонус" Classes="Вторичный"
+                                       FontSize="{DynamicResource AppFontSizeSmall}" />
+                            <TextBox Text="{Binding BonusText}" Watermark="0" />
+                          </StackPanel>
+
+                          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4"
                                       Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="итог" Classes="Вторичный" />
                             <TextBlock Text="{Binding Value}" />
                           </StackPanel>
 
-                          <Button Grid.Column="4"
+                          <Button Grid.Column="5"
                                   Content="Убрать"
                                   VerticalAlignment="Center"
                                   Command="{Binding $parent[UserControl].((charactersVm:SheetPanelViewModel)DataContext).Sheet.RemoveSkillCommand}"

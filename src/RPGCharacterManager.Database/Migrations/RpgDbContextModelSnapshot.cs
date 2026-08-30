@@ -891,6 +891,11 @@ namespace RPGCharacterManager.Database.Migrations
                     b.Property<Guid>("SkillId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("SkillLevel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
 
                     b.HasIndex("SkillId");

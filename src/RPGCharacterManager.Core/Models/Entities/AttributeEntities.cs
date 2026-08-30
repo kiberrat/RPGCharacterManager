@@ -200,6 +200,12 @@ public class CharacterSkill : EntityBase
     /// </summary>
     public int ProficiencyLevel { get; set; }
 
+    /// <summary>
+    /// Уровень развития самого навыка. Первый уровень не даёт прибавки,
+    /// каждый следующий добавляет ещё +2 к итоговому значению.
+    /// </summary>
+    public int SkillLevel { get; set; } = 1;
+
     /// <summary>Дополнительный бонус к навыку, заданный пользователем.</summary>
     public double Bonus { get; set; }
 

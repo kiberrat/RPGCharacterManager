@@ -205,6 +205,62 @@ public sealed class CharacterCalculatorTests
         Assert.Equal(10, Assert.Single(calculation.Skills).Value);
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 2)]
+    [InlineData(3, 4)]
+    [InlineData(6, 10)]
+    public void УровеньНавыка_ДаётДваБонусаЗаКаждыйУровеньПослеПервого(
+        int skillLevel,
+        double expectedBonus)
+    {
+        var agility = CharacterContent.Attribute(
+            "Ловкость",
+            "ловкость",
+            defaultValue: 10,
+            modifierFormula: HalfOfValue);
+        var acrobatics = CharacterContent.Skill("Акробатика", "акробатика", agility.Id);
+
+        var input = new CharacterCalculationInput
+        {
+            Attributes = [agility],
+            Skills = [acrobatics],
+            SkillLevels = new Dictionary<Guid, int> { [acrobatics.Id] = skillLevel },
+        };
+
+        var calculation = CreateCalculator().Calculate(input);
+
+        Assert.Equal(expectedBonus, Assert.Single(calculation.Skills).Value);
+    }
+
+    [Fact]
+    public void Навык_СкладываетВладениеУровеньИАвторскийБонус()
+    {
+        var agility = CharacterContent.Attribute(
+            "Ловкость",
+            "ловкость",
+            defaultValue: 18,
+            modifierFormula: HalfOfValue);
+        var acrobatics = CharacterContent.Skill(
+            "Акробатика",
+            "акробатика",
+            agility.Id,
+            formula: "характеристика + владение * 3");
+
+        var input = new CharacterCalculationInput
+        {
+            Attributes = [agility],
+            Skills = [acrobatics],
+            SkillProficiencies = new Dictionary<Guid, int> { [acrobatics.Id] = 1 },
+            SkillLevels = new Dictionary<Guid, int> { [acrobatics.Id] = 3 },
+            SkillBonuses = new Dictionary<Guid, double> { [acrobatics.Id] = 1 },
+        };
+
+        var calculation = CreateCalculator().Calculate(input);
+
+        Assert.Equal(12, Assert.Single(calculation.Skills).Value);
+    }
+
     [Fact]
     public void АвторскоеЗначение_ЗаменяетФормулуИПересчитываетЗависимости()
     {

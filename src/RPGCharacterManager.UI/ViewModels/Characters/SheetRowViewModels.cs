@@ -220,6 +220,9 @@ public sealed partial class SheetSkillRowViewModel : ViewModelBase
     private string _proficiencyText = string.Empty;
 
     [ObservableProperty]
+    private string _skillLevelText = string.Empty;
+
+    [ObservableProperty]
     private string _bonusText = string.Empty;
 
     /// <summary>
@@ -235,6 +238,7 @@ public sealed partial class SheetSkillRowViewModel : ViewModelBase
         _changed = Guard.NotNull(changed);
 
         _proficiencyText = skill.ProficiencyLevel.ToString(CultureInfo.CurrentCulture);
+        _skillLevelText = Math.Max(1, skill.SkillLevel).ToString(CultureInfo.CurrentCulture);
         _bonusText = SheetNumber.Format(skill.Bonus);
     }
 
@@ -249,6 +253,10 @@ public sealed partial class SheetSkillRowViewModel : ViewModelBase
 
     /// <summary>Итоговое значение навыка.</summary>
     public string Value => SheetNumber.Format(Skill.Value);
+
+    /// <summary>Понятная прибавка, которую даёт выбранный уровень навыка.</summary>
+    public string SkillLevelBonusText =>
+        $"+{((Math.Max(1, ParseSkillLevel()) - 1) * 2L).ToString(CultureInfo.CurrentCulture)}";
 
     /// <summary>Пояснение: связанная характеристика, формула и предельный уровень владения.</summary>
     public string Hint
@@ -288,6 +296,20 @@ public sealed partial class SheetSkillRowViewModel : ViewModelBase
         }
     }
 
+    partial void OnSkillLevelTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(SkillLevelBonusText));
+
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.CurrentCulture, out var level)
+            || level < 1)
+        {
+            return;
+        }
+
+        _skill.SkillLevel = level;
+        _changed();
+    }
+
     partial void OnBonusTextChanged(string value)
     {
         if (SheetNumber.Parse(value) is { } bonus)
@@ -296,6 +318,11 @@ public sealed partial class SheetSkillRowViewModel : ViewModelBase
             _changed();
         }
     }
+
+    private int ParseSkillLevel() =>
+        int.TryParse(SkillLevelText, NumberStyles.Integer, CultureInfo.CurrentCulture, out var level)
+            ? level
+            : 1;
 }
 
 /// <summary>

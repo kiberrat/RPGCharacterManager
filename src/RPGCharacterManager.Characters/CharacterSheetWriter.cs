@@ -111,6 +111,7 @@ internal static class CharacterSheetWriter
             if (stored.TryGetValue(skill.SkillId, out var existing))
             {
                 existing.ProficiencyLevel = skill.ProficiencyLevel;
+                existing.SkillLevel = Math.Max(1, skill.SkillLevel);
                 existing.Bonus = skill.Bonus;
 
                 continue;
@@ -121,6 +122,7 @@ internal static class CharacterSheetWriter
                 CharacterId = target.Id,
                 SkillId = skill.SkillId,
                 ProficiencyLevel = skill.ProficiencyLevel,
+                SkillLevel = Math.Max(1, skill.SkillLevel),
                 Bonus = skill.Bonus,
             };
 

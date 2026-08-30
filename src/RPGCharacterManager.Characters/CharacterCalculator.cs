@@ -414,6 +414,13 @@ public sealed class CharacterCalculator : ICharacterCalculator
         foreach (var skill in input.Skills.OrderBy(item => item.SortOrder))
         {
             var proficiency = input.SkillProficiencies.TryGetValue(skill.Id, out var level) ? level : 0;
+            var skillLevel = input.SkillLevels.TryGetValue(skill.Id, out var storedLevel)
+                ? Math.Max(1, storedLevel)
+                : 1;
+            var skillLevelBonus = (skillLevel - 1) * 2d;
+            var customBonus = input.SkillBonuses.TryGetValue(skill.Id, out var storedBonus)
+                ? storedBonus
+                : 0;
 
             var linkedModifier = skill.LinkedAttributeId is { } attributeId
                 && modifiers.TryGetValue(attributeId, out var modifier)
@@ -423,7 +430,15 @@ public sealed class CharacterCalculator : ICharacterCalculator
             result.Add(new CalculatedSkill(
                 skill.Id,
                 skill.Name,
-                EvaluateSkillValue(skill, proficiency, linkedModifier, target, issues),
+                EvaluateSkillValue(
+                    skill,
+                    proficiency,
+                    skillLevel,
+                    skillLevelBonus,
+                    customBonus,
+                    linkedModifier,
+                    target,
+                    issues),
                 proficiency));
         }
 
@@ -432,11 +447,15 @@ public sealed class CharacterCalculator : ICharacterCalculator
 
     /// <summary>
     /// Вычисляет значение одного навыка.
-    /// Формула навыка получает переменные «владение» и «характеристика»; при её
-    /// отсутствии значением навыка становится модификатор связанной характеристики.
+    /// Формула навыка получает переменные «владение», «характеристика»,
+    /// «уровень_навыка» и «бонус_уровня_навыка». После вычисления формулы к
+    /// результату добавляются прибавка уровня и авторский бонус.
     /// </summary>
     /// <param name="skill">Навык.</param>
     /// <param name="proficiency">Уровень владения навыком.</param>
+    /// <param name="skillLevel">Уровень развития навыка.</param>
+    /// <param name="skillLevelBonus">Прибавка за уровень развития навыка.</param>
+    /// <param name="customBonus">Авторская прибавка к навыку.</param>
     /// <param name="linkedModifier">Модификатор связанной характеристики.</param>
     /// <param name="target">Объект расчёта.</param>
     /// <param name="issues">Список замечаний.</param>
@@ -444,24 +463,29 @@ public sealed class CharacterCalculator : ICharacterCalculator
     private double EvaluateSkillValue(
         Skill skill,
         int proficiency,
+        int skillLevel,
+        double skillLevelBonus,
+        double customBonus,
         double linkedModifier,
         RuleTarget target,
         List<CharacterIssue> issues)
     {
         if (string.IsNullOrWhiteSpace(skill.Formula))
         {
-            return linkedModifier;
+            return linkedModifier + skillLevelBonus + customBonus;
         }
 
         var context = new LocalFormulaContext(target)
             .With(CharacterVariables.Proficiency, proficiency)
+            .With(CharacterVariables.SkillLevel, skillLevel)
+            .With(CharacterVariables.SkillLevelBonus, skillLevelBonus)
             .With(CharacterVariables.LinkedModifier, linkedModifier);
 
         var result = _formulas.Evaluate(skill.Formula, context);
 
         if (result.IsSuccess)
         {
-            return result.Value.AsNumber();
+            return result.Value.AsNumber() + skillLevelBonus + customBonus;
         }
 
         issues.Add(new CharacterIssue(
@@ -469,7 +493,7 @@ public sealed class CharacterCalculator : ICharacterCalculator
             CharacterStepIds.Skills,
             $"Навык «{skill.Name}»: {result.Error}"));
 
-        return linkedModifier;
+        return linkedModifier + skillLevelBonus + customBonus;
     }
 
     /// <summary>

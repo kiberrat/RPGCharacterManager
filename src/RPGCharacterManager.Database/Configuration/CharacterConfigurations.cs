@@ -131,6 +131,7 @@ internal sealed class CharacterSkillConfiguration : IEntityTypeConfiguration<Cha
         ArgumentNullException.ThrowIfNull(builder);
 
         builder.HasKey(entity => entity.Id);
+        builder.Property(entity => entity.SkillLevel).HasDefaultValue(1);
         builder.HasIndex(entity => new { entity.CharacterId, entity.SkillId }).IsUnique();
 
         builder.HasOne(entity => entity.Skill).WithMany()

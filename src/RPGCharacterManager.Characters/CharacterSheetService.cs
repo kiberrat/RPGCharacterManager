@@ -543,6 +543,7 @@ public sealed class CharacterSheetService : ICharacterSheetService
                     skill.Name,
                     Category(definition?.Category),
                     skill.ProficiencyLevel,
+                    Math.Max(1, value?.SkillLevel ?? 1),
                     value?.Bonus ?? 0,
                     skill.Value,
                     definition?.LinkedAttribute?.Name,
