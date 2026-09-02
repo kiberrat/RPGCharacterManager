@@ -81,16 +81,6 @@ public sealed class DictionaryFormulaContext : IFormulaContext
 }
 
 /// <summary>
-/// Источник случайных значений на основе <see cref="Random"/>.
-/// </summary>
-public sealed class SystemRandomSource : IRandomSource
-{
-    /// <inheritdoc />
-    public int Next(int minimumInclusive, int maximumInclusive) =>
-        Random.Shared.Next(minimumInclusive, maximumInclusive + 1);
-}
-
-/// <summary>
 /// Источник значений с заранее известным исходом броска.
 ///
 /// Применяется при вычислении границ выражения: наименьшее значение формулы урона
