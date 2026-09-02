@@ -52,7 +52,8 @@ public enum FeedbackKind
 /// <param name="Contact">Необязательный контакт автора для ответа.</param>
 /// <param name="ApplicationVersion">Версия приложения.</param>
 /// <param name="TechnicalInformation">Необязательные технические сведения.</param>
-public sealed record FeedbackMessage(FeedbackKind Kind, string Message, string? Contact, string ApplicationVersion, string? TechnicalInformation);
+public sealed record FeedbackMessage(FeedbackKind Kind, string Message, string? Contact, string ApplicationVersion, string? TechnicalInformation,
+    string? DiagnosticId = null);
 
 /// <summary>Отправляет обратную связь через серверный обработчик.</summary>
 public interface IFeedbackService

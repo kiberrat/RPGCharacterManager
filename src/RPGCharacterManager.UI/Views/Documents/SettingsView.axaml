@@ -132,6 +132,27 @@
 
       <!-- ===================== Помощник ===================== -->
       <Border Classes="Карточка">
+        <StackPanel Spacing="12">
+          <TextBlock Text="Помочь улучшить приложение" Classes="Подзаголовок" />
+          <CheckBox IsChecked="{Binding ShareDiagnostics}">
+            <TextBlock Text="Разрешаю делиться обезличенной статистикой и диагностикой"
+                       TextWrapping="Wrap" />
+          </CheckBox>
+          <TextBlock Classes="Вторичный" TextWrapping="Wrap"
+                     Text="Передаются версия и платформа приложения, день события, число запусков, результаты отдельных кубов (включая обе попытки при преимуществе и помехе), разделы и числовые коды ошибок. Случайный диагностический код позволяет связать ваши отчёты между собой." />
+          <TextBlock Classes="Вторичный" TextWrapping="Wrap"
+                     Text="Не передаются имена и содержимое персонажей, формулы, заметки, почта, ключи, пути к файлам и тексты журналов. В закрытой таблице разработчика ежедневно очищаются записи, полученные более 30 дней назад. Google обрабатывает сетевое соединение; IP-адрес в нашу таблицу не записывается." />
+          <TextBlock Classes="Вторичный" TextWrapping="Wrap"
+                     Text="Можно отказаться в любой момент: отправка остановится, неотправленные данные и код будут удалены с устройства. Уже принятые сервером отчёты остаются до очистки по сроку. Приложение работает и без согласия, и без интернета." />
+          <TextBlock Text="Ваш диагностический код — можно скопировать и сообщить разработчику:" TextWrapping="Wrap" />
+          <TextBox Text="{Binding DiagnosticCode, Mode=OneWay}" IsReadOnly="True" />
+          <TextBlock Text="{Binding DiagnosticsStatus}" Classes="Вторичный" TextWrapping="Wrap" />
+          <Button Content="Отправить накопленную диагностику сейчас" HorizontalAlignment="Left"
+                  Command="{Binding SendDiagnosticsCommand}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="Карточка">
         <StackPanel Spacing="14">
           <TextBlock Text="Помощник" Classes="Подзаголовок" />
 

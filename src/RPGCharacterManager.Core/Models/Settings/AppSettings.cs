@@ -70,6 +70,12 @@ public sealed class AppSettings
     /// </summary>
     public bool DiceAnimationEnabled { get; set; } = true;
 
+    /// <summary>Добровольно делиться обезличенной статистикой и кодами ошибок. По умолчанию выключено.</summary>
+    public bool ShareDiagnostics { get; set; }
+
+    /// <summary>Случайный код установки, создаваемый только при согласии и сбрасываемый при отказе.</summary>
+    public string? DiagnosticId { get; set; }
+
     /// <summary>Служба языковых моделей, к которой обращается помощник.</summary>
     public AiProvider AiProvider { get; set; } = AiProvider.Groq;
 
@@ -221,6 +227,8 @@ public sealed class AppSettings
         BackupRetentionDays = BackupRetentionDays,
         DiceHistoryLimit = DiceHistoryLimit,
         DiceAnimationEnabled = DiceAnimationEnabled,
+        ShareDiagnostics = ShareDiagnostics,
+        DiagnosticId = DiagnosticId,
         AiProvider = AiProvider,
         AiGroqKey = AiGroqKey,
         AiOpenRouterKey = AiOpenRouterKey,
@@ -244,6 +252,12 @@ public sealed class AppSettings
         BackupIntervalHours = Math.Max(1, BackupIntervalHours);
         BackupRetentionDays = Math.Max(1, BackupRetentionDays);
         DiceHistoryLimit = Math.Max(0, DiceHistoryLimit);
+
+        if (!ShareDiagnostics || !Guid.TryParseExact(DiagnosticId, "N", out var diagnosticGuid) || diagnosticGuid == Guid.Empty)
+        {
+            ShareDiagnostics = false;
+            DiagnosticId = null;
+        }
 
         if (string.IsNullOrWhiteSpace(Language))
         {

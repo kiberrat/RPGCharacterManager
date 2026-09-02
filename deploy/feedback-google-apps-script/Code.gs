@@ -1,11 +1,15 @@
 /**
- * Web endpoint for RPG Character Manager feedback.
+ * Web endpoint for RPG Character Manager feedback and opt-in diagnostics (schema 1).
  * The recipient is stored in Script Properties under RECIPIENT_EMAIL and is
  * never returned to the desktop application.
  */
 function doPost(e) {
   try {
-    const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const raw = (e && e.postData && e.postData.contents) || '{}';
+    if (raw.length > 65536) return json_({ ok: false, error: 'invalid_request' });
+    const data = JSON.parse(raw);
+    if (data.type === 'diagnostics') return acceptDiagnostics_(data);
+    if (data.type) return json_({ ok: false, error: 'invalid_request' });
 
     // Honeypot: ordinary clients always send an empty website value.
     if (String(data.website || '').trim() !== '') {
@@ -36,6 +40,8 @@ function doPost(e) {
       'Версия: ' + String(data.applicationVersion || 'не указана'),
       'Отправлено UTC: ' + String(data.sentAtUtc || new Date().toISOString()),
       'Контакт для ответа: ' + (contact || 'не указан'),
+      'Диагностический код (прикреплён добровольно): ' +
+        (/^[0-9a-f]{32}$/.test(String(data.diagnosticId || '')) ? data.diagnosticId : 'не приложен'),
       '',
       message,
       '',
@@ -50,13 +56,14 @@ function doPost(e) {
 
     return json_({ ok: true });
   } catch (error) {
-    console.error(error);
+    console.error('request_failed');
     return json_({ ok: false, error: 'server_error' });
   }
 }
 
 function doGet() {
-  return json_({ ok: true, service: 'feedback' });
+  return json_({ ok: true, service: 'feedback', diagnosticsSchema: 1,
+    diagnosticsReady: Boolean(PropertiesService.getScriptProperties().getProperty('DIAGNOSTICS_SPREADSHEET_ID')) });
 }
 
 function json_(value) {

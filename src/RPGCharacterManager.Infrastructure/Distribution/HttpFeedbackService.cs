@@ -59,6 +59,8 @@ public sealed class HttpFeedbackService : IFeedbackService, IDisposable
             contact,
             applicationVersion = message.ApplicationVersion,
             technicalInformation = message.TechnicalInformation,
+            diagnosticId = Guid.TryParseExact(message.DiagnosticId, "N", out var diagnosticCode) && diagnosticCode != Guid.Empty
+                ? message.DiagnosticId : null,
             sentAtUtc = DateTimeOffset.UtcNow,
             website = string.Empty,
         };

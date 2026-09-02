@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="RPGCharacterManager.Tests" />
     <ProjectReference Include="..\RPGCharacterManager.Core\RPGCharacterManager.Core.csproj" />
     <ProjectReference Include="..\RPGCharacterManager.Shared\RPGCharacterManager.Shared.csproj" />
   </ItemGroup>

@@ -29,6 +29,9 @@ jobs:
           dotnet build RPGCharacterManager.sln -c Release
           dotnet test RPGCharacterManager.sln -c Release --no-build
 
+      - name: Test diagnostics endpoint contract
+        run: node --test tests/server/diagnostics.test.mjs
+
       - name: Package installer and update feed
         shell: pwsh
         env:

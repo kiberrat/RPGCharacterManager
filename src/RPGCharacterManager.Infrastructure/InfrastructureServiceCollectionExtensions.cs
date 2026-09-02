@@ -40,6 +40,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddSingleton<GlobalExceptionHandler>();
         services.TryAddSingleton<IApplicationUpdateService, VelopackApplicationUpdateService>();
         services.TryAddSingleton<IFeedbackService, HttpFeedbackService>();
+        services.TryAddSingleton<IDiagnosticsService, DiagnosticsService>();
+        services.TryAddSingleton<DiagnosticsCoordinator>();
+        services.AddSingleton<ILoggerProvider, DiagnosticsLoggerProvider>();
 
         services.AddOptions<DistributionOptions>()
             .Bind(configuration.GetSection(DistributionOptions.SectionName));

@@ -31,6 +31,7 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
     private readonly IAppPathService _paths;
     private readonly IAiClient _ai;
     private readonly IApplicationUpdateService _updates;
+    private readonly IDiagnosticsService _diagnostics;
     private readonly IBackupService _backups;
     private readonly IDialogService _dialogs;
     private readonly ILogger<SettingsViewModel> _logger;
@@ -68,6 +69,15 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
 
     [ObservableProperty]
     private bool _diceAnimationEnabled;
+
+    [ObservableProperty]
+    private bool _shareDiagnostics;
+
+    [ObservableProperty]
+    private string _diagnosticsStatus = "Сбор выключен, пока вы не поставите галочку.";
+
+    [ObservableProperty]
+    private bool _isSendingDiagnostics;
 
     [ObservableProperty]
     private AiProvider _aiProvider;
@@ -110,6 +120,7 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
     /// <param name="paths">Служба путей пользовательских данных.</param>
     /// <param name="ai">Клиент службы языковой модели.</param>
     /// <param name="updates">Служба обновления приложения.</param>
+    /// <param name="diagnostics">Добровольная диагностика.</param>
     /// <param name="backups">Служба резервного копирования.</param>
     /// <param name="dialogs">Служба диалогов.</param>
     /// <param name="eventBus">Шина событий.</param>
@@ -121,6 +132,7 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
         IAppPathService paths,
         IAiClient ai,
         IApplicationUpdateService updates,
+        IDiagnosticsService diagnostics,
         IBackupService backups,
         IDialogService dialogs,
         IEventBus eventBus,
@@ -133,6 +145,7 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
         _paths = Guard.NotNull(paths);
         _ai = Guard.NotNull(ai);
         _updates = Guard.NotNull(updates);
+        _diagnostics = Guard.NotNull(diagnostics);
         _backups = Guard.NotNull(backups);
         _dialogs = Guard.NotNull(dialogs);
         _logger = Guard.NotNull(logger);
@@ -585,6 +598,8 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
             settings.BackupRetentionDays = defaults.BackupRetentionDays;
             settings.DiceHistoryLimit = defaults.DiceHistoryLimit;
             settings.DiceAnimationEnabled = defaults.DiceAnimationEnabled;
+            settings.ShareDiagnostics = false;
+            settings.DiagnosticId = null;
         }).ConfigureAwait(true);
 
         LoadFromSettings();
@@ -615,6 +630,41 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
 
     partial void OnDiceAnimationEnabledChanged(bool value) =>
         Persist(settings => settings.DiceAnimationEnabled = value);
+
+    partial void OnShareDiagnosticsChanged(bool value)
+    {
+        Persist(settings =>
+        {
+            settings.ShareDiagnostics = value;
+            settings.DiagnosticId = value ? settings.DiagnosticId ?? Guid.NewGuid().ToString("N") : null;
+        });
+        OnPropertyChanged(nameof(DiagnosticCode));
+        SendDiagnosticsCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Код для добровольного сопоставления жалобы со статистикой.</summary>
+    public string DiagnosticCode => _settings.Current.ShareDiagnostics
+        ? _settings.Current.DiagnosticId ?? string.Empty
+        : "Не создан — обмен диагностикой выключен";
+
+    /// <summary>Можно отправить очередь по запросу пользователя.</summary>
+    public bool CanSendDiagnostics => ShareDiagnostics && _diagnostics.IsConfigured && !IsSendingDiagnostics;
+
+    partial void OnIsSendingDiagnosticsChanged(bool value) => SendDiagnosticsCommand.NotifyCanExecuteChanged();
+
+    [RelayCommand(CanExecute = nameof(CanSendDiagnostics))]
+    private async Task SendDiagnosticsAsync(CancellationToken cancellationToken)
+    {
+        IsSendingDiagnostics = true;
+        try
+        {
+            var result = await _diagnostics.SendNowAsync(cancellationToken).ConfigureAwait(true);
+            DiagnosticsStatus = result.IsSuccess
+                ? $"Отправка проверена. Пакетов осталось в очереди: {_diagnostics.PendingBatches}."
+                : result.Error ?? "Не удалось отправить диагностику.";
+        }
+        finally { IsSendingDiagnostics = false; }
+    }
 
     partial void OnAiApiKeyChanged(string value) => Persist(settings => settings.SetAiKey(value));
 
@@ -675,6 +725,13 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
             BackupRetentionDays = current.BackupRetentionDays;
             DiceHistoryLimit = current.DiceHistoryLimit;
             DiceAnimationEnabled = current.DiceAnimationEnabled;
+            ShareDiagnostics = current.ShareDiagnostics;
+            OnPropertyChanged(nameof(DiagnosticCode));
+            DiagnosticsStatus = !current.ShareDiagnostics
+                ? "Обмен выключен. Неотправленная очередь очищается; уже принятые данные удаляются по сроку хранения."
+                : _diagnostics.IsConfigured
+                    ? "Отправка работает в фоне. Данные накапливаются только после согласия."
+                    : "В этой сборке адрес сервера ещё не настроен; отправка недоступна.";
             AiProvider = current.AiProvider;
             AiApiKey = current.GetAiKey() ?? string.Empty;
             AiStyle = current.AiStyle;

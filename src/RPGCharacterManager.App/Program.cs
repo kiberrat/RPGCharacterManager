@@ -150,6 +150,7 @@ public static class Program
         // Настройки требуются до создания окна, поэтому загрузка выполняется
         // синхронно. Это единственная блокирующая операция этапа запуска.
         services.GetRequiredService<ISettingsService>().LoadAsync().GetAwaiter().GetResult();
+        services.GetRequiredService<DiagnosticsCoordinator>();
     }
 
     /// <summary>

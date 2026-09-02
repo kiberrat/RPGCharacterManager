@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using RPGCharacterManager.Core.Abstractions.Characters;
 using RPGCharacterManager.Core.Abstractions.Dice;
+using RPGCharacterManager.Core.Abstractions.Distribution;
 using RPGCharacterManager.Core.Abstractions.Engine;
 using RPGCharacterManager.Core.Abstractions.Infrastructure;
 using RPGCharacterManager.Core.Models.Dice;
@@ -34,6 +35,7 @@ public sealed class DiceService : IDiceService
     private readonly IRandomSource _random;
     private readonly ISettingsService _settings;
     private readonly ILogger<DiceService> _logger;
+    private readonly IDiagnosticsService? _diagnostics;
 
     /// <summary>
     /// Создаёт службу бросков.
@@ -44,13 +46,15 @@ public sealed class DiceService : IDiceService
     /// <param name="random">Источник случайных значений.</param>
     /// <param name="settings">Служба настроек: предел размера журнала бросков.</param>
     /// <param name="logger">Журналировщик.</param>
+    /// <param name="diagnostics">Необязательный сбор обезличенной статистики с согласия игрока.</param>
     public DiceService(
         IDbContextFactory<RpgDbContext> contextFactory,
         ICharacterBuilderService builder,
         IFormulaEngine formulas,
         IRandomSource random,
         ISettingsService settings,
-        ILogger<DiceService> logger)
+        ILogger<DiceService> logger,
+        IDiagnosticsService? diagnostics = null)
     {
         _contextFactory = Guard.NotNull(contextFactory);
         _builder = Guard.NotNull(builder);
@@ -58,6 +62,7 @@ public sealed class DiceService : IDiceService
         _random = Guard.NotNull(random);
         _settings = Guard.NotNull(settings);
         _logger = Guard.NotNull(logger);
+        _diagnostics = diagnostics;
     }
 
     /// <inheritdoc />
@@ -144,7 +149,9 @@ public sealed class DiceService : IDiceService
 
             DiceLog.RollPerformed(_logger, expression, Describe(request.Mode), record.Result);
 
-            return Result.Success(ToOutcome(record, chosen));
+            var outcome = ToOutcome(record, chosen);
+            _diagnostics?.RecordRoll(outcome);
+            return Result.Success(outcome);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

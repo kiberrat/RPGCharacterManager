@@ -51,6 +51,15 @@
                     Content="Приложить версию приложения, Windows и .NET (без имени компьютера и личных файлов)" />
 
           <Border Classes="Подсказка">
+            <StackPanel Spacing="6">
+              <CheckBox IsChecked="{Binding IncludeDiagnosticCode}">
+                <TextBlock Text="Приложить диагностический код, если обмен данными включён" TextWrapping="Wrap" />
+              </CheckBox>
+              <TextBlock Text="{Binding DiagnosticCodeNotice}" TextWrapping="Wrap" Classes="Вторичный" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="Подсказка">
             <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Classes="Вторичный" />
           </Border>
 
