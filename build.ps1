@@ -84,13 +84,15 @@ switch ($Task) {
         # приложение запускается двойным щелчком на компьютере без установленного .NET.
         # IncludeNativeLibrariesForSelfExtract требуется Avalonia: библиотеки отрисовки
         # являются native-кодом и должны попасть внутрь единого файла.
+        # PublishReadyToRun заранее переводит код в машинный, а сжатие файла не включается:
+        # распаковка и перевод при каждом запуске удваивали бы его время (решение Р-110).
         # Каталог очищается: файлы предыдущей сборки не должны смешиваться с новой.
         if (Test-Path $output) { Remove-Item $output -Recurse -Force }
 
         & $dotnet publish $appProject -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true `
+            -p:PublishReadyToRun=true `
             -p:DebugType=none `
             -p:AllowedReferenceRelatedFileExtensions=none `
             -o $output

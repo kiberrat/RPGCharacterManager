@@ -49,7 +49,6 @@ public static class UiServiceCollectionExtensions
         services.AddSingleton<IShellContributor, MacroShellContributor>();
         services.AddSingleton<IShellContributor, StatisticsShellContributor>();
         services.AddSingleton<IShellContributor, ExtensionShellContributor>();
-        services.AddSingleton<IShellContributor, AiShellContributor>();
 
         foreach (var descriptor in CoreShellContributor.GetDocumentDescriptors()
                      .Concat(CharacterShellContributor.GetDocumentDescriptors())
@@ -59,8 +58,7 @@ public static class UiServiceCollectionExtensions
                      .Concat(SearchShellContributor.GetDocumentDescriptors())
                      .Concat(MacroShellContributor.GetDocumentDescriptors())
                      .Concat(StatisticsShellContributor.GetDocumentDescriptors())
-                     .Concat(ExtensionShellContributor.GetDocumentDescriptors())
-                     .Concat(AiShellContributor.GetDocumentDescriptors()))
+                     .Concat(ExtensionShellContributor.GetDocumentDescriptors()))
         {
             services.AddSingleton(descriptor);
         }
@@ -70,7 +68,13 @@ public static class UiServiceCollectionExtensions
         // регистрировать каждый из них отдельно не требуется.
         services.TryAddSingleton<StatusBarViewModel>();
         services.TryAddSingleton<DicePanelViewModel>();
+
+        // Настройки — панель окна, а не вкладка. Создаются при первом открытии.
+        services.TryAddSingleton<ViewModels.Documents.SettingsViewModel>();
+        services.TryAddSingleton<Func<ViewModels.Documents.SettingsViewModel>>(
+            provider => provider.GetRequiredService<ViewModels.Documents.SettingsViewModel>);
         services.TryAddSingleton<MainWindowViewModel>();
+        services.TryAddTransient<ViewModels.Documents.AboutViewModel>();
 
         return services;
     }

@@ -3,7 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RPGCharacterManager.UI.ViewModels"
-        xmlns:shellVm="clr-namespace:RPGCharacterManager.UI.ViewModels.Shell"
+        xmlns:controls="clr-namespace:RPGCharacterManager.UI.Controls"
         xmlns:behaviors="clr-namespace:RPGCharacterManager.UI.Behaviors"
         xmlns:core="clr-namespace:RPGCharacterManager.Core.Abstractions.Presentation;assembly=RPGCharacterManager.Core"
         mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="800"
@@ -18,12 +18,11 @@
         FontSize="{DynamicResource AppFontSize}">
 
   <!--
-    Окно состоит из двух частей: панель разделов слева и рабочая область справа.
+    Окно устроено как браузер: сверху полоса вкладок, под ней — открытый раздел.
 
-    Верхнего меню и панели инструментов нет намеренно. Раньше «Персонажи», «Контент»
-    и «Настройки» открывались из трёх мест сразу, и пользователю приходилось гадать,
-    чем эти три места различаются. Теперь у раздела ровно один вход — строка в панели
-    слева, а действия живут внутри своих разделов.
+    Панели разделов и верхнего меню нет намеренно. Разделы лежат плитками на новой
+    вкладке. Кубики и настройки нужны в любой момент, поэтому открываются панелями
+    у правого края: кубики — кнопкой сверху, настройки — шестернёй снизу.
   -->
 
   <LayoutTransformControl>
@@ -39,143 +38,119 @@
     <DockPanel LastChildFill="True">
 
       <!-- ===================== Строка состояния ===================== -->
-      <ContentControl DockPanel.Dock="Bottom" Content="{Binding StatusBar}" />
+      <Panel DockPanel.Dock="Bottom">
+        <ContentControl Content="{Binding StatusBar}" />
 
-      <Grid ColumnDefinitions="Auto,*,Auto">
+        <!-- Шестерня стоит в строке состояния: здесь она не закрывает кнопки раздела. -->
+        <Button Classes="Тихая"
+                Width="32" Height="26"
+                Padding="0"
+                MinHeight="0"
+                Margin="0,0,14,0"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                ToolTip.Tip="Показать или скрыть настройки"
+                AutomationProperties.Name="Настройки"
+                Command="{Binding ToggleSettingsCommand}">
+          <Path Classes="ЗначокКнопки" Data="{StaticResource ЗначокНастройки}" />
+        </Button>
+      </Panel>
 
-        <!-- ===================== Панель разделов ===================== -->
+      <Grid ColumnDefinitions="*,Auto">
+
         <!--
-          Скрытие панели — это движение, а не исчезновение: анимация ширины
-          показывает, куда делись разделы, и окно остаётся цельным.
+          Фон выбранного дизайна лежит под разделом и панелью бросков, но не заходит
+          под строку состояния: её мелкий текст должен читаться всегда.
         -->
-        <Border Grid.Column="0"
-                Classes="ПанельРазделов"
-                Classes.Свёрнута="{Binding !IsNavigationVisible}"
-                Background="{DynamicResource AppSidebarBrush}">
-          <!--
-            Содержимое сохраняет свою ширину и прижато к правому краю, поэтому
-            при сжатии панели оно уезжает влево целиком, а не сплющивается.
-          -->
-          <DockPanel Width="{DynamicResource AppSidebarWidth}" HorizontalAlignment="Right">
-
-            <!--
-              Название приложения в панели не повторяется: оно уже написано
-              в заголовке окна, а лишняя надпись только отнимает место у разделов.
-            -->
-            <Border DockPanel.Dock="Top" Height="16" />
-
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-              <ListBox Classes="Навигация"
-                       ItemsSource="{Binding NavigationItems}"
-                       SelectedItem="{Binding SelectedNavigationItem}">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="shellVm:NavigationItemViewModel">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                      <Path Classes="Значок"
-                            Data="{Binding Icon}"
-                            VerticalAlignment="Center"
-                            IsVisible="{Binding HasIcon}" />
-                      <TextBlock Text="{Binding Title}"
-                                 VerticalAlignment="Center"
-                                 TextWrapping="NoWrap" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </ScrollViewer>
-
-          </DockPanel>
-        </Border>
+        <controls:DesignBackdrop Grid.ColumnSpan="2" Design="{Binding Design}" />
+        <controls:DesignMotion Grid.ColumnSpan="2"
+                               Design="{Binding Design}"
+                               IsAnimated="{Binding IsDesignAnimated}" />
 
         <!-- ===================== Рабочая область ===================== -->
-        <DockPanel Grid.Column="1" Margin="0">
+        <DockPanel Grid.Column="0">
 
           <!-- Полоса открытых документов вместе с кнопками панелей. -->
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" Margin="14,14,20,8">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,14,14,8">
 
-            <Button Grid.Column="0"
-                    Classes="Тихая"
-                    Width="32" Height="32"
-                    Padding="0"
-                    MinHeight="0"
-                    Margin="0,1,10,0"
-                    VerticalAlignment="Top"
-                    ToolTip.Tip="Показать или скрыть панель разделов"
-                    Command="{Binding ToggleNavigationCommand}">
-              <Path Classes="ЗначокКнопки" Data="{StaticResource ЗначокПанель}" />
-            </Button>
+            <!-- «+» стоит сразу за последней вкладкой и не уходит за край, когда вкладок много. -->
+            <DockPanel Grid.Column="0" HorizontalAlignment="Left">
+
+              <!-- Новая вкладка показывает плитки разделов, как в браузере. -->
+              <Button DockPanel.Dock="Right"
+                      Content="+"
+                      Classes="Тихая"
+                      FontSize="22"
+                      FontWeight="SemiBold"
+                      Width="32" Height="32"
+                      Padding="0"
+                      MinHeight="0"
+                      Margin="8,1,0,0"
+                      VerticalAlignment="Top"
+                      ToolTip.Tip="Открыть новую вкладку"
+                      AutomationProperties.Name="Новая вкладка"
+                      Command="{Binding NewTabCommand}" />
 
             <!--
               Полоса вкладок сделана списком, а не TabControl: содержимое документа
               живёт отдельно и потому сменяется плавно, а порядок вкладок пользователь
               меняет перетаскиванием — так же, как в браузере.
             -->
-            <ListBox Grid.Column="1"
-                     Classes="Вкладки"
-                     behaviors:DragReorder.Command="{Binding MoveDocumentCommand}"
-                     behaviors:DisappearingItem.Item="{Binding ClosingDocument}"
-                     ItemsSource="{Binding Documents}"
-                     SelectedItem="{Binding SelectedDocument}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                     ScrollViewer.VerticalScrollBarVisibility="Disabled">
-              <ListBox.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-              </ListBox.ItemsPanel>
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="core:IDocument">
-                  <!--
-                    Заголовок занимает всё оставшееся место и при нехватке ширины
-                    сокращается многоточием, поэтому кнопка закрытия видна всегда,
-                    каким бы длинным ни было имя открытого объекта.
-                  -->
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0"
-                               Text="{Binding Title}"
-                               VerticalAlignment="Center"
-                               TextWrapping="NoWrap"
-                               TextTrimming="CharacterEllipsis" />
-                    <Button Grid.Column="1"
-                            Classes="Тихая"
-                            Width="20" Height="20"
-                            Padding="0"
-                            MinHeight="0"
-                            Margin="6,0,0,0"
-                            VerticalAlignment="Center"
-                            ToolTip.Tip="Закрыть вкладку"
-                            Command="{Binding $parent[ListBox].((vm:MainWindowViewModel)DataContext).CloseDocumentCommand}"
-                            CommandParameter="{Binding}">
-                      <Path Classes="ЗначокКнопки"
-                            Data="{StaticResource ЗначокЗакрыть}"
-                            StrokeThickness="2.2"
-                            Width="8" Height="8" />
-                    </Button>
-                  </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+              <ListBox x:Name="TabStrip"
+                       Classes="Вкладки"
+                       behaviors:DragReorder.Command="{Binding MoveDocumentCommand}"
+                       behaviors:DisappearingItem.Item="{Binding ClosingDocument}"
+                       ItemsSource="{Binding Documents}"
+                       SelectedItem="{Binding SelectedDocument}"
+                       ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                       ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="core:IDocument">
+                    <!--
+                      Заголовок занимает всё оставшееся место и при нехватке ширины
+                      сокращается многоточием, поэтому кнопка закрытия видна всегда,
+                      каким бы длинным ни было имя открытого объекта.
+                    -->
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Grid.Column="0"
+                                 Text="{Binding Title}"
+                                 VerticalAlignment="Center"
+                                 TextWrapping="NoWrap"
+                                 TextTrimming="CharacterEllipsis" />
+                      <Button Grid.Column="1"
+                              Classes="Тихая"
+                              Width="20" Height="20"
+                              Padding="0"
+                              MinHeight="0"
+                              Margin="6,0,0,0"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="Закрыть вкладку"
+                              AutomationProperties.Name="Закрыть вкладку"
+                              Command="{Binding $parent[ListBox].((vm:MainWindowViewModel)DataContext).CloseDocumentCommand}"
+                              CommandParameter="{Binding}">
+                        <Path Classes="ЗначокКнопки"
+                              Data="{StaticResource ЗначокЗакрыть}"
+                              StrokeThickness="2.2"
+                              Width="8" Height="8" />
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
 
-            <!-- Новая вкладка начинается с обзорной страницы, как домашняя вкладка браузера. -->
-            <Button Grid.Column="2"
-                    Content="+"
-                    Classes="Тихая"
-                    FontSize="22"
-                    FontWeight="SemiBold"
-                    Width="32" Height="32"
-                    Padding="0"
-                    MinHeight="0"
-                    Margin="8,1,0,0"
-                    VerticalAlignment="Top"
-                    ToolTip.Tip="Открыть новую вкладку"
-                    Command="{Binding NewTabCommand}" />
+            </DockPanel>
+
             <!--
               Кубики нужны в любом разделе, поэтому у панели бросков собственная
-              кнопка рядом с вкладками, а не строка в панели разделов: бросок не
+              кнопка рядом с вкладками, а не плитка раздела: бросок не
               открывает документ и не закрывает лист персонажа.
             -->
-            <Button Grid.Column="3"
+            <Button Grid.Column="1"
                     Classes="Тихая"
                     Width="32" Height="32"
                     Padding="0"
@@ -183,6 +158,7 @@
                     Margin="10,1,0,0"
                     VerticalAlignment="Top"
                     ToolTip.Tip="Показать или скрыть панель бросков"
+                    AutomationProperties.Name="Кубики"
                     Command="{Binding DicePanel.ToggleCommand}">
               <Path Classes="ЗначокКнопки" Data="{StaticResource ЗначокКубики}" />
             </Button>
@@ -209,7 +185,7 @@
           Панель выезжает у правого края и сжимает рабочую область, а не
           накрывает её: лист персонажа остаётся виден во время броска.
         -->
-        <Border Grid.Column="2"
+        <Border Grid.Column="1"
                 Classes="ПанельКубиков"
                 Classes.Свёрнута="{Binding !DicePanel.IsOpen}"
                 Background="{DynamicResource AppSidebarBrush}">
@@ -220,6 +196,40 @@
           <ContentControl Width="{DynamicResource AppDicePanelWidth}"
                           HorizontalAlignment="Left"
                           Content="{Binding DicePanel}" />
+        </Border>
+
+        <!-- ===================== Панель настроек ===================== -->
+        <!--
+          Настройки ложатся поверх раздела, а не сжимают его: они шире кубиков,
+          и открытый лист персонажа рядом с ними не поместился бы.
+        -->
+        <Border Grid.ColumnSpan="2"
+                Classes="ПанельНастроек"
+                Classes.Свёрнута="{Binding !IsSettingsOpen}"
+                HorizontalAlignment="Right">
+          <DockPanel Width="{DynamicResource AppSettingsPanelWidth}" HorizontalAlignment="Left">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,14,16,10">
+              <StackPanel Grid.Column="0" Spacing="1">
+                <TextBlock Text="Настройки" Classes="Подзаголовок" />
+                <TextBlock Text="Изменения применяются и сохраняются немедленно." Classes="Вторичный" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="Тихая"
+                      Width="28" Height="28"
+                      Padding="0"
+                      MinHeight="0"
+                      VerticalAlignment="Top"
+                      ToolTip.Tip="Закрыть настройки"
+                      AutomationProperties.Name="Закрыть настройки"
+                      Command="{Binding ToggleSettingsCommand}">
+                <Path Classes="ЗначокКнопки"
+                      Data="{StaticResource ЗначокЗакрыть}"
+                      StrokeThickness="2.2"
+                      Width="9" Height="9" />
+              </Button>
+            </Grid>
+            <ContentControl Content="{Binding SettingsPanel}" />
+          </DockPanel>
         </Border>
 
       </Grid>

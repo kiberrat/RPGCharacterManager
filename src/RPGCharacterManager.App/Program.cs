@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RPGCharacterManager.Core.Abstractions.Infrastructure;
-using RPGCharacterManager.Ai;
 using RPGCharacterManager.Campaigns;
 using RPGCharacterManager.Layouts;
 using RPGCharacterManager.Macros;
@@ -128,7 +127,6 @@ public static class Program
         builder.Services.AddStatistics();
         builder.Services.AddExtensions();
         builder.Services.AddImport();
-        builder.Services.AddAi();
         builder.Services.AddUserInterface();
 
         return builder.Build();

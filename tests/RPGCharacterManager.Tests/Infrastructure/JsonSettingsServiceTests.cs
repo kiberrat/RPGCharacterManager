@@ -59,6 +59,23 @@ public sealed class JsonSettingsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task СтарыеНастройкиПомощника_НеМешаютЗагрузке_ИУдаляютсяПриСохранении()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_paths.SettingsFilePath)!);
+        await File.WriteAllTextAsync(
+            _paths.SettingsFilePath,
+            """{ "FontSize": 18, "AiProvider": "OpenRouter", "AiApiKey": "test-key", "AiStyle": "Brief" }""");
+
+        using var service = CreateService();
+        await service.LoadAsync();
+        Assert.Equal(18, service.Current.FontSize);
+
+        await service.UpdateAsync(settings => settings.Theme = ThemeMode.Light);
+
+        Assert.DoesNotContain("Ai", await File.ReadAllTextAsync(_paths.SettingsFilePath), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task UpdateAsync_ПубликуетСобытиеИзменения()
     {
         using var service = CreateService();

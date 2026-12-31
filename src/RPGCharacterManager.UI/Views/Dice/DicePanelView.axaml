@@ -100,20 +100,20 @@
         </Grid>
 
         <UniformGrid Columns="3">
-          <ToggleButton Classes="Режим"
+          <controls:BoundToggleButton Classes="Режим"
                         Content="Обычный"
                         Margin="0,0,4,0"
                         IsChecked="{Binding IsNormalMode, Mode=OneWay}"
                         Command="{Binding SetNormalCommand}" />
-          <ToggleButton Classes="Режим"
+          <controls:BoundToggleButton Classes="Режим"
                         Content="Преимущество"
                         Margin="0,0,4,0"
-                        ToolTip.Tip="Бросить дважды и взять лучший итог"
+                        ToolTip.Tip="Бросить дважды и взять лучший итог. Действует на один бросок"
                         IsChecked="{Binding IsAdvantageMode, Mode=OneWay}"
                         Command="{Binding SetAdvantageCommand}" />
-          <ToggleButton Classes="Режим"
+          <controls:BoundToggleButton Classes="Режим"
                         Content="Помеха"
-                        ToolTip.Tip="Бросить дважды и взять худший итог"
+                        ToolTip.Tip="Бросить дважды и взять худший итог. Действует на один бросок"
                         IsChecked="{Binding IsDisadvantageMode, Mode=OneWay}"
                         Command="{Binding SetDisadvantageCommand}" />
         </UniformGrid>
@@ -210,8 +210,8 @@
         <!-- ===================== Сцена броска ===================== -->
         <Border Classes="Карточка" Padding="8">
           <StackPanel Spacing="6">
-            <controls:DiceTray Height="190"
-                               Casts="{Binding Casts}"
+            <controls:DiceTray Height="210"
+                               Throw="{Binding Throw}"
                                IsAnimated="{Binding IsAnimated}"
                                CustomColor="{Binding DieColor}"
                                DieColor="{DynamicResource AppAccentColor}" />

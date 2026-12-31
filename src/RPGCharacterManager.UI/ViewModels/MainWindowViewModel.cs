@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -40,6 +41,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly ILogger<MainWindowViewModel> _logger;
     private readonly IReadOnlyList<IShellContributor> _contributors;
     private readonly List<IDisposable> _subscriptions = [];
+    private readonly Func<SettingsViewModel> _createSettings;
 
     /// <summary>
     /// Длительность исчезновения вкладки. Столько времени документ остаётся
@@ -48,18 +50,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     private static readonly TimeSpan TabDisappearance = TimeSpan.FromMilliseconds(120);
 
-    /// <summary>
-    /// Признак того, что раздел отмечается вслед за показанным документом.
-    /// В это время выбор раздела не должен открывать документ повторно.
-    /// </summary>
-    private bool _isSynchronizingNavigation;
-
-    [ObservableProperty]
-    private NavigationItemViewModel? _selectedNavigationItem;
+    /// <summary>Время, за которое панель настроек успевает уехать за край окна.</summary>
+    private static readonly TimeSpan SettingsDisappearance = TimeSpan.FromMilliseconds(400);
 
     /// <summary>Документ, вкладка которого сейчас исчезает.</summary>
     [ObservableProperty]
     private IDocument? _closingDocument;
+
+    /// <summary>Панель настроек открыта.</summary>
+    [ObservableProperty]
+    private bool _isSettingsOpen;
+
+    /// <summary>
+    /// Содержимое панели настроек. Закрытая панель пуста: образцы дизайнов в ней
+    /// движутся и не должны рисоваться, пока их никто не видит.
+    /// </summary>
+    [ObservableProperty]
+    private SettingsViewModel? _settingsPanel;
 
     // Выбранная вкладка и показанный документ разделены намеренно.
     //
@@ -78,10 +85,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private IDocument? _activeDocument;
 
     [ObservableProperty]
-    private bool _isNavigationVisible = true;
-
-    [ObservableProperty]
     private double _interfaceScale = 1.0;
+
+    /// <summary>Дизайн, рисунок которого лежит под содержимым окна.</summary>
+    [ObservableProperty]
+    private AppDesign _design;
+
+    /// <summary>Движется ли фон дизайна.</summary>
+    [ObservableProperty]
+    private bool _isDesignAnimated;
 
     /// <summary>
     /// Создаёт модель представления главного окна.
@@ -111,6 +123,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         IApplicationUpdateService updates,
         StatusBarViewModel statusBar,
         DicePanelViewModel dicePanel,
+        Func<SettingsViewModel> createSettings,
         IEnumerable<IShellContributor> contributors,
         ILogger<MainWindowViewModel> logger)
     {
@@ -127,10 +140,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _logger = Guard.NotNull(logger);
         StatusBar = Guard.NotNull(statusBar);
         DicePanel = Guard.NotNull(dicePanel);
+        _createSettings = Guard.NotNull(createSettings);
+        DicePanel.PropertyChanged += OnDicePanelChanged;
 
         _contributors = Guard.NotNull(contributors).OrderBy(contributor => contributor.Order).ToList();
 
-        NavigationItems = BuildNavigation();
 
         foreach (var shortcut in BuildShortcuts())
         {
@@ -151,6 +165,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             OnMacrosChanged));
 
         InterfaceScale = _settings.Current.InterfaceScale;
+        Design = _settings.Current.Design;
+        IsDesignAnimated = _settings.Current.DesignAnimationEnabled;
     }
 
     /// <summary>
@@ -257,9 +273,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Заголовок главного окна.</summary>
     public string WindowTitle { get; } = ApplicationConstants.ApplicationName;
 
-    /// <summary>Разделы панели навигации — единственный способ перейти в раздел.</summary>
-    public ObservableCollection<NavigationItemViewModel> NavigationItems { get; }
-
     /// <summary>
     /// Горячие клавиши главного окна.
     ///
@@ -283,7 +296,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public DicePanelViewModel DicePanel { get; }
 
     /// <summary>
-    /// Открывает документ, соответствующий разделу навигации, выбранному по умолчанию.
+    /// Начинает работу с новой вкладки: разделы пользователь выбирает на ней сам.
     /// </summary>
     /// <param name="cancellationToken">Токен отмены.</param>
     /// <returns>Задача, завершающаяся после открытия документа.</returns>
@@ -296,16 +309,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
         // Панель бросков закрыта при запуске, поэтому её содержимое читается при
         // первом открытии: запуск приложения не должен ждать журнал бросков.
-        var first = NavigationItems.FirstOrDefault();
-        if (first is null)
-        {
-            return;
-        }
+        await NewTabAsync(cancellationToken).ConfigureAwait(true);
 
-        // Отмечать раздел вручную не нужно: панель следует за показанным документом.
-        await OpenDocumentAsync(first.DocumentId, cancellationToken).ConfigureAwait(true);
-
-        // Проверка идёт после показа основного раздела и не задерживает запуск окна.
+        // Проверка идёт после показа новой вкладки и не задерживает запуск окна.
         _ = CheckForUpdatesOnStartupAsync();
     }
 
@@ -338,15 +344,67 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
         _subscriptions.Clear();
         StatusBar.Dispose();
+        DicePanel.PropertyChanged -= OnDicePanelChanged;
         DicePanel.Dispose();
     }
 
-    /// <summary>Открывает домашнюю страницу в новой вкладке или активирует её, если она уже открыта.</summary>
+    /// <summary>Открывает новую вкладку с плитками разделов.</summary>
     /// <param name="cancellationToken">Токен отмены.</param>
     /// <returns>Задача открытия вкладки.</returns>
     [RelayCommand]
     private Task NewTabAsync(CancellationToken cancellationToken) =>
-        OpenDocumentAsync(DocumentIds.Overview, cancellationToken);
+        OpenDocumentAsync(DocumentIds.NewTab, Guid.NewGuid(), cancellationToken);
+
+    /// <summary>Открывает настройки: шестерёнка справа от вкладок.</summary>
+    /// <param name="cancellationToken">Токен отмены.</param>
+    /// <returns>Задача открытия настроек.</returns>
+    [RelayCommand]
+    private async Task ToggleSettingsAsync(CancellationToken cancellationToken)
+    {
+        if (IsSettingsOpen)
+        {
+            IsSettingsOpen = false;
+            return;
+        }
+
+        SettingsPanel = _createSettings();
+        IsSettingsOpen = true;
+        await SettingsPanel.InitializeAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    partial void OnIsSettingsOpenChanged(bool value)
+    {
+        if (!value)
+        {
+            _ = ClearSettingsAsync();
+        }
+    }
+
+    /// <summary>
+    /// Убирает содержимое закрытой панели настроек, когда она уже уехала за край.
+    /// </summary>
+    private async Task ClearSettingsAsync()
+    {
+        await Task.Delay(SettingsDisappearance).ConfigureAwait(true);
+
+        // За время движения панель могли открыть снова.
+        if (!IsSettingsOpen)
+        {
+            SettingsPanel = null;
+        }
+    }
+
+    /// <summary>
+    /// Закрывает настройки, когда открывают кубики: иначе они появились бы под настройками.
+    /// </summary>
+    private void OnDicePanelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(DicePanelViewModel.IsOpen) && DicePanel.IsOpen)
+        {
+            IsSettingsOpen = false;
+        }
+    }
+
     /// <summary>
     /// Закрывает указанный документ рабочей области.
     /// </summary>
@@ -377,6 +435,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         // повторного вопроса: иначе пользователь увидел бы то же подтверждение дважды.
         _navigation.Close(document);
         ClosingDocument = null;
+
+        // Без вкладок в окне не осталось бы ни одного раздела, поэтому последнюю
+        // закрытую вкладку сменяет новая.
+        if (Documents.Count == 0)
+        {
+            await NewTabAsync(CancellationToken.None).ConfigureAwait(true);
+        }
     }
 
     /// <summary>
@@ -392,23 +457,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>
-    /// Показывает или скрывает панель навигации.
-    /// </summary>
-    [RelayCommand]
-    private void ToggleNavigation() => IsNavigationVisible = !IsNavigationVisible;
-
-    partial void OnSelectedNavigationItemChanged(NavigationItemViewModel? value)
-    {
-        // Раздел отмечен вслед за уже показанным документом — открывать нечего.
-        if (_isSynchronizingNavigation || value is null)
-        {
-            return;
-        }
-
-        _ = OpenDocumentAsync(value.DocumentId, CancellationToken.None);
-    }
-
     partial void OnSelectedDocumentChanged(IDocument? value)
     {
         if (value is not null)
@@ -417,11 +465,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async Task OpenDocumentAsync(string documentId, CancellationToken cancellationToken)
+    private async Task OpenDocumentAsync(
+        string documentId,
+        object? parameter,
+        CancellationToken cancellationToken)
     {
         try
         {
-            await _navigation.OpenAsync(documentId, null, cancellationToken).ConfigureAwait(true);
+            await _navigation.OpenAsync(documentId, parameter, cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -436,7 +487,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         ActiveDocument = document;
         SelectedDocument = document;
-        SynchronizeNavigation(document);
 
         // Панель бросков следует за показанным персонажем: пока открыт его лист,
         // формула броска видит его характеристики.
@@ -450,41 +500,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>
-    /// Отмечает в панели разделов тот раздел, документ которого показан.
-    ///
-    /// Панель показывает, где пользователь находится, поэтому отметка следует за
-    /// рабочей областью, а не за последним щелчком по панели. У документа, открытого
-    /// для конкретного объекта — например, у листа персонажа, — своего раздела нет,
-    /// и тогда отметка снимается: показывать раздел, которого на экране нет, значит
-    /// вводить в заблуждение.
-    /// </summary>
-    /// <param name="document">Показанный документ или <see langword="null"/>.</param>
-    private void SynchronizeNavigation(IDocument? document)
-    {
-        _isSynchronizingNavigation = true;
-
-        try
-        {
-            SelectedNavigationItem = document is null
-                ? null
-                : NavigationItems.FirstOrDefault(item =>
-                    string.Equals(item.DocumentId, document.DocumentId, StringComparison.Ordinal));
-        }
-        finally
-        {
-            _isSynchronizingNavigation = false;
-        }
-    }
-
     private void OnSettingsChanged(SettingsChangedEvent notification)
     {
         var settings = notification.Settings;
 
         _theme.Apply(settings);
         InterfaceScale = settings.InterfaceScale;
+        Design = settings.Design;
+        IsDesignAnimated = settings.DesignAnimationEnabled;
 
-        UiLog.ThemeApplied(_logger, settings.Theme.ToString(), settings.Accent.ToString());
+        UiLog.ThemeApplied(_logger, settings.Design == AppDesign.Standard ? settings.Theme.ToString() : settings.Design.ToString(), settings.Accent.ToString());
     }
 
     private void OnApplicationError(ApplicationErrorEvent notification)
@@ -501,12 +526,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             $"В подсистеме «{notification.Source}» произошла ошибка, работа может быть нарушена.",
             notification.Exception.ToString());
     }
-
-    private ObservableCollection<NavigationItemViewModel> BuildNavigation() =>
-        new(_contributors
-            .SelectMany(contributor => contributor.GetNavigationItems())
-            .OrderBy(item => item.Order)
-            .Select(item => new NavigationItemViewModel(item)));
 
     /// <summary>
     /// Собирает горячие клавиши из команд подсистем.

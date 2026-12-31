@@ -5,6 +5,7 @@ using RPGCharacterManager.Core.Abstractions.Characters;
 using RPGCharacterManager.Core.Abstractions.Presentation;
 using RPGCharacterManager.Shared.Guards;
 using RPGCharacterManager.Shared.Results;
+using RPGCharacterManager.UI.Services;
 
 namespace RPGCharacterManager.UI.ViewModels.Characters;
 
@@ -17,6 +18,7 @@ namespace RPGCharacterManager.UI.ViewModels.Characters;
 /// </summary>
 public sealed partial class EffectsViewModel : ViewModelBase
 {
+    private readonly LatestRequest _reading = new();
     private readonly IEffectService _effects;
     private readonly IDialogService _dialogs;
 
@@ -97,7 +99,14 @@ public sealed partial class EffectsViewModel : ViewModelBase
             return;
         }
 
-        var result = await _effects.GetAsync(_characterId, cancellationToken).ConfigureAwait(true);
+        var result = await _reading
+            .ReadAsync(token => _effects.GetAsync(_characterId, token), cancellationToken)
+            .ConfigureAwait(true);
+
+        if (result is null)
+        {
+            return;
+        }
 
         if (result.IsFailure)
         {

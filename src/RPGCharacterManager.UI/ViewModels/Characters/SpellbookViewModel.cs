@@ -6,6 +6,7 @@ using RPGCharacterManager.Core.Abstractions.Characters;
 using RPGCharacterManager.Core.Abstractions.Presentation;
 using RPGCharacterManager.Shared.Guards;
 using RPGCharacterManager.Shared.Results;
+using RPGCharacterManager.UI.Services;
 
 namespace RPGCharacterManager.UI.ViewModels.Characters;
 
@@ -18,6 +19,7 @@ namespace RPGCharacterManager.UI.ViewModels.Characters;
 /// </summary>
 public sealed partial class SpellbookViewModel : ViewModelBase
 {
+    private readonly LatestRequest _reading = new();
     private readonly ISpellbookService _spellbook;
     private readonly IDialogService _dialogs;
 
@@ -129,7 +131,15 @@ public sealed partial class SpellbookViewModel : ViewModelBase
             return;
         }
 
-        var result = await _spellbook.GetAsync(_characterId, Search, cancellationToken).ConfigureAwait(true);
+        var search = Search;
+        var result = await _reading
+            .ReadAsync(token => _spellbook.GetAsync(_characterId, search, token), cancellationToken)
+            .ConfigureAwait(true);
+
+        if (result is null)
+        {
+            return;
+        }
 
         if (result.IsFailure)
         {

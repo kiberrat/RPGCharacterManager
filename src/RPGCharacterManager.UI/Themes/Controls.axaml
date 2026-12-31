@@ -33,6 +33,7 @@
   </Style>
 
   <Style Selector="TextBlock.Заголовок">
+    <Setter Property="Foreground" Value="{DynamicResource AppHeadingBrush}" />
     <Setter Property="FontFamily" Value="{DynamicResource AppFontFamilyDisplay}" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontSizeTitle}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -40,6 +41,7 @@
   </Style>
 
   <Style Selector="TextBlock.Подзаголовок">
+    <Setter Property="Foreground" Value="{DynamicResource AppHeadingBrush}" />
     <Setter Property="FontFamily" Value="{DynamicResource AppFontFamilyDisplay}" />
     <Setter Property="FontSize" Value="{DynamicResource AppFontSizeLarge}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -136,17 +138,17 @@
   <Style Selector="Button.Основная">
     <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
+    <Setter Property="Foreground" Value="{DynamicResource AppOnAccentBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
 
   <Style Selector="Button.Основная /template/ ContentPresenter">
-    <Setter Property="TextBlock.Foreground" Value="#FFFFFFFF" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource AppOnAccentBrush}" />
   </Style>
 
   <Style Selector="Button.Основная:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AppAccentHoverBrush}" />
-    <Setter Property="TextBlock.Foreground" Value="#FFFFFFFF" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource AppOnAccentBrush}" />
   </Style>
 
   <Style Selector="Button.Основная:pressed /template/ ContentPresenter">
@@ -285,59 +287,57 @@
     <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
   </Style>
 
-  <!-- ===================== Панель навигации ===================== -->
+  <!-- ===================== Плитки новой вкладки ===================== -->
 
-  <!--
-    Панель разделов не исчезает мгновенно, а уезжает за левый край окна.
-    Анимируется именно ширина, а не прозрачность: рабочая область при этом
-    расширяется вместе с движением панели, и окно не «дёргается» в конце.
-  -->
-  <Style Selector="Border.ПанельРазделов">
-    <Setter Property="Width" Value="{DynamicResource AppSidebarWidth}" />
-    <Setter Property="ClipToBounds" Value="True" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <DoubleTransition Property="Width"
-                          Duration="{StaticResource AppAnimationSlow}"
-                          Easing="CubicEaseOut" />
-      </Transitions>
+  <Style Selector="Button.Плитка">
+    <Setter Property="Width" Value="160" />
+    <Setter Property="Height" Value="132" />
+    <Setter Property="Margin" Value="8" />
+    <Setter Property="Padding" Value="12" />
+    <Setter Property="CornerRadius" Value="{DynamicResource AppCornerRadiusLarge}" />
+    <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
+  </Style>
+
+  <Style Selector="Button.Плитка Path.Значок">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.Плитка:pointerover Path.Значок">
+    <Setter Property="Stroke" Value="{DynamicResource AppAccentBrush}" />
+  </Style>
+
+  <!-- ===================== Карточки выбора оформления ===================== -->
+
+  <Style Selector="ListBox.Оформления">
+    <Setter Property="Margin" Value="-6,0" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ItemsPanel">
+      <ItemsPanelTemplate>
+        <WrapPanel Orientation="Horizontal" />
+      </ItemsPanelTemplate>
     </Setter>
   </Style>
 
-  <Style Selector="Border.ПанельРазделов.Свёрнута">
-    <Setter Property="Width" Value="0" />
-    <Setter Property="IsHitTestVisible" Value="False" />
+  <Style Selector="ListBox.Оформления > ListBoxItem">
+    <Setter Property="Padding" Value="6" />
+    <Setter Property="Margin" Value="2" />
+    <Setter Property="Cursor" Value="Hand" />
   </Style>
 
-  <Style Selector="ListBox.Навигация">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="8,0" />
-  </Style>
-
-  <Style Selector="ListBox.Навигация ListBoxItem">
-    <Setter Property="Padding" Value="10,8" />
-    <Setter Property="Margin" Value="0,1" />
+  <Style Selector="ListBox.Оформления Border.Образец">
+    <Setter Property="Width" Value="164" />
+    <Setter Property="Height" Value="100" />
+    <Setter Property="ClipToBounds" Value="True" />
     <Setter Property="CornerRadius" Value="{DynamicResource AppCornerRadius}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
   </Style>
 
-  <!-- Выбранный раздел заливается акцентом: он всегда один и всегда виден. -->
-  <Style Selector="ListBox.Навигация ListBoxItem:selected /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
-    <Setter Property="TextBlock.Foreground" Value="#FFFFFFFF" />
-  </Style>
-
-  <Style Selector="ListBox.Навигация ListBoxItem:selected Path.Значок">
-    <Setter Property="Stroke" Value="#FFFFFFFF" />
-  </Style>
-
-  <Style Selector="ListBox.Навигация ListBoxItem:selected TextBlock">
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-
-  <Style Selector="ListBox.Навигация ListBoxItem:pointerover Path.Значок">
-    <Setter Property="Stroke" Value="{DynamicResource AppTextPrimaryBrush}" />
+  <Style Selector="ListBox.Оформления > ListBoxItem:selected Border.Образец">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
   </Style>
 
   <!-- ===================== Строка состояния ===================== -->
@@ -346,7 +346,8 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource AppSeparatorBrush}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
-    <Setter Property="Padding" Value="20,6" />
+    <!-- Справа оставлено место для шестерни настроек. -->
+    <Setter Property="Padding" Value="20,6,58,6" />
   </Style>
 
   <Style Selector="Border.СтрокаСостояния TextBlock">
@@ -517,6 +518,27 @@
     <Setter Property="IsHitTestVisible" Value="False" />
   </Style>
 
+  <!-- Панель настроек движется так же, но лежит поверх раздела и отделена тенью. -->
+  <Style Selector="Border.ПанельНастроек">
+    <Setter Property="Width" Value="{DynamicResource AppSettingsPanelWidth}" />
+    <Setter Property="Background" Value="{DynamicResource AppSidebarBrush}" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="BoxShadow" Value="0 0 24 0 #60000000" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Width"
+                          Duration="{StaticResource AppAnimationSlow}"
+                          Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Border.ПанельНастроек.Свёрнута">
+    <Setter Property="Width" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="BoxShadow" Value="none" />
+  </Style>
+
   <!--
     Кнопка кубика: короткая надпись в квадрате. Название пользовательского кубика
     длиннее «d20», поэтому кнопка растягивается по надписи, а не обрезает её.
@@ -545,6 +567,7 @@
 
   <Style Selector="ToggleButton.Режим:checked /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}" />
   </Style>
 
   <Style Selector="ToggleButton.Режим:checked">

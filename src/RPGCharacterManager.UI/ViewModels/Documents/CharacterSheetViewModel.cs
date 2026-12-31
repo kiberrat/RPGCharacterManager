@@ -547,7 +547,9 @@ public sealed partial class CharacterSheetViewModel : DocumentViewModelBase, ICh
 
         try
         {
-            var result = await _sheets.LoadAsync(_characterId, cancellationToken).ConfigureAwait(true);
+            var result = await Task
+                .Run(() => _sheets.LoadAsync(_characterId, cancellationToken), cancellationToken)
+                .ConfigureAwait(true);
 
             if (result.IsFailure)
             {
@@ -559,18 +561,29 @@ public sealed partial class CharacterSheetViewModel : DocumentViewModelBase, ICh
 
             Fill(result.Value);
 
-            await ReloadWeaponsAsync(cancellationToken).ConfigureAwait(true);
-            await ReloadEquipmentAsync(cancellationToken).ConfigureAwait(true);
-            await Inventory.InitializeAsync(_characterId, cancellationToken).ConfigureAwait(true);
-            await Spellbook.InitializeAsync(_characterId, cancellationToken).ConfigureAwait(true);
-            await Effects.InitializeAsync(_characterId, cancellationToken).ConfigureAwait(true);
-            await Rest.InitializeAsync(_characterId, cancellationToken).ConfigureAwait(true);
+            await ReloadSectionsAsync(cancellationToken).ConfigureAwait(true);
         }
         finally
         {
             IsBusy = false;
         }
     }
+
+    /// <summary>
+    /// Перечитывает разделы листа.
+    ///
+    /// Каждый раздел сам читает персонажа и рассчитывает его бонусы, поэтому чтения
+    /// идут одновременно: по очереди большой инвентарь задерживал открытие листа.
+    /// </summary>
+    /// <param name="cancellationToken">Токен отмены.</param>
+    /// <returns>Задача, завершающаяся после загрузки всех разделов.</returns>
+    private Task ReloadSectionsAsync(CancellationToken cancellationToken) => Task.WhenAll(
+        ReloadWeaponsAsync(cancellationToken),
+        ReloadEquipmentAsync(cancellationToken),
+        Inventory.InitializeAsync(_characterId, cancellationToken),
+        Spellbook.InitializeAsync(_characterId, cancellationToken),
+        Effects.InitializeAsync(_characterId, cancellationToken),
+        Rest.InitializeAsync(_characterId, cancellationToken));
 
     /// <summary>
     /// Перечитывает вычисленные значения листа, когда персонажа изменил другой раздел.
@@ -596,9 +609,10 @@ public sealed partial class CharacterSheetViewModel : DocumentViewModelBase, ICh
     /// <returns>Задача, завершающаяся после загрузки.</returns>
     private async Task RefreshCalculatedAsync()
     {
-        var result = await _sheets.LoadAsync(_characterId).ConfigureAwait(true);
+        var result = await Task.Run(() => _sheets.LoadAsync(_characterId)).ConfigureAwait(true);
 
-        if (result.IsSuccess)
+        // Пока лист читался, пользователь мог начать правку: её терять нельзя.
+        if (result.IsSuccess && !HasUnsavedChanges && !IsBusy)
         {
             Fill(result.Value);
         }
@@ -641,12 +655,7 @@ public sealed partial class CharacterSheetViewModel : DocumentViewModelBase, ICh
         // Изменение характеристик меняет бонус попадания и урон оружия,
         // переносимый вес и количество зарядов предметов, поэтому разделы
         // перечитываются вместе с листом.
-        await ReloadWeaponsAsync(cancellationToken).ConfigureAwait(true);
-        await ReloadEquipmentAsync(cancellationToken).ConfigureAwait(true);
-        await Inventory.ReloadAsync(cancellationToken).ConfigureAwait(true);
-        await Spellbook.ReloadAsync(cancellationToken).ConfigureAwait(true);
-        await Effects.ReloadAsync(cancellationToken).ConfigureAwait(true);
-        await Rest.ReloadAsync(cancellationToken).ConfigureAwait(true);
+        await ReloadSectionsAsync(cancellationToken).ConfigureAwait(true);
 
         _notifications.Show($"Лист персонажа «{result.Value.Character.Name}» сохранён", NotificationKind.Success);
     }
@@ -1848,7 +1857,9 @@ public sealed partial class CharacterSheetViewModel : DocumentViewModelBase, ICh
     /// <returns>Задача, завершающаяся после загрузки.</returns>
     private async Task ReloadWeaponsAsync(CancellationToken cancellationToken)
     {
-        var result = await _weapons.GetWeaponsAsync(_characterId, cancellationToken).ConfigureAwait(true);
+        var result = await Task
+            .Run(() => _weapons.GetWeaponsAsync(_characterId, cancellationToken), cancellationToken)
+            .ConfigureAwait(true);
 
         if (result.IsFailure)
         {
@@ -1872,7 +1883,9 @@ public sealed partial class CharacterSheetViewModel : DocumentViewModelBase, ICh
     /// <returns>Задача, завершающаяся после загрузки.</returns>
     private async Task ReloadEquipmentAsync(CancellationToken cancellationToken)
     {
-        var result = await _equipment.GetSlotsAsync(_characterId, cancellationToken).ConfigureAwait(true);
+        var result = await Task
+            .Run(() => _equipment.GetSlotsAsync(_characterId, cancellationToken), cancellationToken)
+            .ConfigureAwait(true);
 
         if (result.IsFailure)
         {

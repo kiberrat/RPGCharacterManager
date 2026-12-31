@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using RPGCharacterManager.Shared;
 
 namespace RPGCharacterManager.Core.Models.Settings;
@@ -38,6 +37,12 @@ public sealed class AppSettings
     /// <summary>Режим оформления интерфейса.</summary>
     public ThemeMode Theme { get; set; } = ThemeMode.Dark;
 
+    /// <summary>Дизайн интерфейса. Любой, кроме стандартного, заменяет и режим, и акцент.</summary>
+    public AppDesign Design { get; set; } = AppDesign.Standard;
+
+    /// <summary>Движется ли фон дизайна: искры, снег, огонь факелов.</summary>
+    public bool DesignAnimationEnabled { get; set; } = true;
+
     /// <summary>Акцентный цвет интерфейса.</summary>
     public AccentColor Accent { get; set; } = AccentColor.Blue;
 
@@ -76,140 +81,11 @@ public sealed class AppSettings
     /// <summary>Случайный код установки, создаваемый только при согласии и сбрасываемый при отказе.</summary>
     public string? DiagnosticId { get; set; }
 
-    /// <summary>Служба языковых моделей, к которой обращается помощник.</summary>
-    public AiProvider AiProvider { get; set; } = AiProvider.Groq;
-
-    /// <summary>
-    /// Ключ доступа к службе Groq.
-    ///
-    /// Ключ принадлежит пользователю и хранится в его файле настроек рядом с базой
-    /// данных. Приложение не передаёт его никуда, кроме самой службы, и не
-    /// записывает в журналы: подсистема журналирования получает только имя модели.
-    ///
-    /// Имя в файле настроек оставлено прежним: ключ, введённый до появления второй
-    /// службы, продолжает работать без повторного ввода.
-    /// </summary>
-    [JsonPropertyName("AiApiKey")]
-    public string? AiGroqKey { get; set; }
-
-    /// <summary>Ключ доступа к службе OpenRouter.</summary>
-    public string? AiOpenRouterKey { get; set; }
-
-    /// <summary>Ключ доступа к службе Google AI Studio.</summary>
-    public string? AiGoogleKey { get; set; }
-
-    /// <summary>Имя языковой модели, используемой помощником в службе Groq.</summary>
-    public string? AiModel { get; set; }
-
-    /// <summary>Имя языковой модели, используемой помощником в службе OpenRouter.</summary>
-    public string? AiOpenRouterModel { get; set; }
-
-    /// <summary>Имя языковой модели, используемой помощником в службе Google AI Studio.</summary>
-    public string? AiGoogleModel { get; set; }
-
-    /// <summary>Стиль ответов помощника.</summary>
-    public AiStyle AiStyle { get; set; } = AiStyle.Detailed;
-
     /// <summary>Идентификатор игровой системы, выбираемой по умолчанию.</summary>
     public Guid? DefaultGameSystemId { get; set; }
 
     /// <summary>Имя рабочего пространства, открываемого при запуске.</summary>
     public string? DefaultWorkspace { get; set; }
-
-    /// <summary>
-    /// Возвращает ключ доступа к выбранной службе.
-    ///
-    /// Ключи хранятся отдельно для каждой службы: переключение туда и обратно
-    /// не должно требовать повторного ввода.
-    /// </summary>
-    /// <returns>Ключ либо <see langword="null"/>, если он не задан.</returns>
-    public string? GetAiKey()
-    {
-        var key = AiProvider switch
-        {
-            AiProvider.OpenRouter => AiOpenRouterKey,
-            AiProvider.GoogleAi => AiGoogleKey,
-            _ => AiGroqKey,
-        };
-
-        return string.IsNullOrWhiteSpace(key) ? null : key.Trim();
-    }
-
-    /// <summary>
-    /// Записывает ключ доступа к выбранной службе.
-    /// </summary>
-    /// <param name="key">Ключ доступа.</param>
-    public void SetAiKey(string? key)
-    {
-        var value = string.IsNullOrWhiteSpace(key) ? null : key.Trim();
-
-        switch (AiProvider)
-        {
-            case AiProvider.OpenRouter:
-                AiOpenRouterKey = value;
-                break;
-
-            case AiProvider.GoogleAi:
-                AiGoogleKey = value;
-                break;
-
-            default:
-                AiGroqKey = value;
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Возвращает модель, выбранную для текущей службы.
-    ///
-    /// Платная модель, оставшаяся в настройках, для OpenRouter не возвращается:
-    /// приложение работает там только с бесплатными.
-    /// </summary>
-    /// <returns>Имя модели либо <see langword="null"/>, если выбор не сделан.</returns>
-    public string? GetAiModel()
-    {
-        var model = AiProvider switch
-        {
-            AiProvider.OpenRouter => AiOpenRouterModel,
-            AiProvider.GoogleAi => AiGoogleModel,
-            _ => AiModel,
-        };
-
-        if (string.IsNullOrWhiteSpace(model))
-        {
-            return null;
-        }
-
-        var trimmed = model.Trim();
-
-        return AiProviders.RequiresFreeModels(AiProvider) && !AiProviders.IsFreeModel(trimmed)
-            ? null
-            : trimmed;
-    }
-
-    /// <summary>
-    /// Записывает модель, выбранную для текущей службы.
-    /// </summary>
-    /// <param name="model">Имя модели.</param>
-    public void SetAiModel(string? model)
-    {
-        var value = string.IsNullOrWhiteSpace(model) ? null : model.Trim();
-
-        switch (AiProvider)
-        {
-            case AiProvider.OpenRouter:
-                AiOpenRouterModel = value;
-                break;
-
-            case AiProvider.GoogleAi:
-                AiGoogleModel = value;
-                break;
-
-            default:
-                AiModel = value;
-                break;
-        }
-    }
 
     /// <summary>
     /// Создаёт независимую копию настроек.
@@ -219,6 +95,8 @@ public sealed class AppSettings
     public AppSettings Clone() => new()
     {
         Theme = Theme,
+        Design = Design,
+        DesignAnimationEnabled = DesignAnimationEnabled,
         Accent = Accent,
         Language = Language,
         FontSize = FontSize,
@@ -229,14 +107,6 @@ public sealed class AppSettings
         DiceAnimationEnabled = DiceAnimationEnabled,
         ShareDiagnostics = ShareDiagnostics,
         DiagnosticId = DiagnosticId,
-        AiProvider = AiProvider,
-        AiGroqKey = AiGroqKey,
-        AiOpenRouterKey = AiOpenRouterKey,
-        AiGoogleKey = AiGoogleKey,
-        AiModel = AiModel,
-        AiOpenRouterModel = AiOpenRouterModel,
-        AiGoogleModel = AiGoogleModel,
-        AiStyle = AiStyle,
         DefaultGameSystemId = DefaultGameSystemId,
         DefaultWorkspace = DefaultWorkspace,
     };
@@ -257,6 +127,11 @@ public sealed class AppSettings
         {
             ShareDiagnostics = false;
             DiagnosticId = null;
+        }
+
+        if (!Enum.IsDefined(Design))
+        {
+            Design = AppDesign.Standard;
         }
 
         if (string.IsNullOrWhiteSpace(Language))

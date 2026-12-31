@@ -13,15 +13,12 @@ namespace RPGCharacterManager.UI.Shell;
 /// Элементы оболочки, предоставляемые ядром приложения.
 ///
 /// Содержит только те разделы, которые реализованы на текущем этапе разработки.
-/// Разделы «Кампании», «Инструменты» и «AI» добавляются собственными поставщиками
+/// Разделы «Кампании», «Мастер» и другие добавляются собственными поставщиками
 /// на соответствующих этапах ROADMAP — изменять этот класс или главное окно
 /// для этого не требуется.
 /// </summary>
 public sealed class CoreShellContributor : IShellContributor
 {
-    /// <summary>Идентификатор документа обзора состояния приложения.</summary>
-    public const string OverviewDocumentId = DocumentIds.Overview;
-
     /// <summary>Идентификатор документа настроек.</summary>
     public const string SettingsDocumentId = DocumentIds.Settings;
 
@@ -74,13 +71,10 @@ public sealed class CoreShellContributor : IShellContributor
     /// <returns>Последовательность описаний документов.</returns>
     public static IEnumerable<IDocumentDescriptor> GetDocumentDescriptors()
     {
-        yield return new DocumentDescriptor<ViewModels.Documents.OverviewViewModel>(
-            OverviewDocumentId,
-            "Обзор");
-
-        yield return new DocumentDescriptor<ViewModels.Documents.SettingsViewModel>(
-            SettingsDocumentId,
-            "Настройки");
+        yield return new DocumentDescriptor<ViewModels.Documents.NewTabViewModel>(
+            DocumentIds.NewTab,
+            "Новая вкладка",
+            allowMultipleInstances: true);
 
         yield return new DocumentDescriptor<ViewModels.Documents.FeedbackViewModel>(
             FeedbackDocumentId,
@@ -110,11 +104,6 @@ public sealed class CoreShellContributor : IShellContributor
     /// <inheritdoc />
     public IEnumerable<NavigationItemContribution> GetNavigationItems()
     {
-        yield return new NavigationItemContribution("nav.overview", "Обзор", OverviewDocumentId)
-        {
-            Order = 0,
-            IconKey = "ЗначокОбзор",
-        };
         yield return new NavigationItemContribution("nav.content", "Контент", ContentDocumentId)
         {
             Order = 50,
@@ -135,11 +124,7 @@ public sealed class CoreShellContributor : IShellContributor
             Order = 890,
             IconKey = "ЗначокКопии",
         };
-        yield return new NavigationItemContribution("nav.settings", "Настройки", SettingsDocumentId)
-        {
-            Order = 900,
-            IconKey = "ЗначокНастройки",
-        };
+        // «Настроек» среди плиток нет: их открывает шестерёнка справа от вкладок.
         yield return new NavigationItemContribution("nav.feedback", "Обратная связь", FeedbackDocumentId)
         {
             Order = 910,
@@ -213,8 +198,8 @@ public sealed class CoreShellContributor : IShellContributor
              Версия {version}
 
              Универсальный менеджер персонажей настольных ролевых игр.
-             Все данные хранятся на этом компьютере. Сеть нужна только разделу «AI»,
-             и только когда вы сами обращаетесь к помощнику.
+             Все данные хранятся на этом компьютере. Сеть нужна только для обновлений,
+             обратной связи и диагностики, если вы её разрешили.
 
              Каталог пользовательских данных:
              {_paths.DataDirectory}

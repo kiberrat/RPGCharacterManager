@@ -8,6 +8,7 @@ using RPGCharacterManager.Core.Abstractions.Presentation;
 using RPGCharacterManager.Core.Events;
 using RPGCharacterManager.Core.Models.History;
 using RPGCharacterManager.Shared.Guards;
+using RPGCharacterManager.UI.Services;
 using RPGCharacterManager.UI.Shell;
 
 namespace RPGCharacterManager.UI.ViewModels.Documents;
@@ -82,6 +83,9 @@ public sealed record JournalKindOption(HistoryKind Kind, string Title);
 /// </summary>
 public sealed partial class JournalViewModel : DocumentViewModelBase, IDisposable
 {
+    private readonly LatestRequest _reading = new();
+    private bool _isFillingCharacters;
+
     /// <summary>Сколько записей добавляет одно нажатие «Показать больше».</summary>
     public const int PageSize = HistoryQuery.DefaultLimit;
 
@@ -192,7 +196,14 @@ public sealed partial class JournalViewModel : DocumentViewModelBase, IDisposabl
                 Search,
                 Limit);
 
-            var page = await _history.GetAsync(query, cancellationToken).ConfigureAwait(true);
+            var page = await _reading
+                .ReadAsync(token => _history.GetAsync(query, token), cancellationToken)
+                .ConfigureAwait(true);
+
+            if (page is null)
+            {
+                return;
+            }
 
             if (page.IsFailure)
             {
@@ -211,7 +222,7 @@ public sealed partial class JournalViewModel : DocumentViewModelBase, IDisposabl
         }
         finally
         {
-            IsBusy = false;
+            IsBusy = _reading.IsRunning;
             NotifyCounters();
         }
     }
@@ -282,7 +293,9 @@ public sealed partial class JournalViewModel : DocumentViewModelBase, IDisposabl
 
     private async Task ReloadCharactersAsync(CancellationToken cancellationToken)
     {
-        var result = await _history.GetCharactersAsync(cancellationToken).ConfigureAwait(true);
+        var result = await Task
+            .Run(() => _history.GetCharactersAsync(cancellationToken), cancellationToken)
+            .ConfigureAwait(true);
 
         if (result.IsFailure)
         {
@@ -290,6 +303,9 @@ public sealed partial class JournalViewModel : DocumentViewModelBase, IDisposabl
         }
 
         var selected = SelectedCharacter?.Id;
+
+        // Замена списка меняет и выбранную строку, но журнал после этого читают и так.
+        _isFillingCharacters = true;
 
         Characters.Clear();
         Characters.Add(CharacterFilterOption.All);
@@ -300,6 +316,7 @@ public sealed partial class JournalViewModel : DocumentViewModelBase, IDisposabl
         }
 
         SelectedCharacter = Characters.FirstOrDefault(option => option.Id == selected) ?? Characters[0];
+        _isFillingCharacters = false;
     }
 
     /// <summary>
@@ -329,6 +346,11 @@ public sealed partial class JournalViewModel : DocumentViewModelBase, IDisposabl
     /// </summary>
     private void ResetAndReload()
     {
+        if (_isFillingCharacters)
+        {
+            return;
+        }
+
         Limit = PageSize;
 
         Reload();

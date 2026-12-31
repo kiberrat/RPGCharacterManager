@@ -10,8 +10,8 @@ namespace RPGCharacterManager.Core.Models.Shell;
 /// </summary>
 public static class DocumentIds
 {
-    /// <summary>Обзор приложения.</summary>
-    public const string Overview = "core.overview";
+    /// <summary>Новая вкладка с плитками разделов.</summary>
+    public const string NewTab = "core.new-tab";
 
     /// <summary>Настройки.</summary>
     public const string Settings = "core.settings";
@@ -63,7 +63,4 @@ public static class DocumentIds
 
     /// <summary>Глобальный поиск.</summary>
     public const string Search = "search.results";
-
-    /// <summary>Помощник.</summary>
-    public const string Ai = "ai.assistant";
 }

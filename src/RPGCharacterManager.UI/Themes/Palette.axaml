@@ -38,6 +38,8 @@
       <SolidColorBrush x:Key="AppBorderBrush" Color="{StaticResource AppBorderColor}" />
       <SolidColorBrush x:Key="AppSeparatorBrush" Color="{StaticResource AppSeparatorColor}" />
       <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="{StaticResource AppTextPrimaryColor}" />
+      <SolidColorBrush x:Key="AppHeadingBrush" Color="{StaticResource AppTextPrimaryColor}" />
+      <SolidColorBrush x:Key="AppOnAccentBrush" Color="#FFFFFFFF" />
       <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="{StaticResource AppTextSecondaryColor}" />
       <SolidColorBrush x:Key="AppTextDisabledBrush" Color="{StaticResource AppTextDisabledColor}" />
       <SolidColorBrush x:Key="AppSuccessBrush" Color="{StaticResource AppSuccessColor}" />
@@ -72,6 +74,8 @@
       <SolidColorBrush x:Key="AppBorderBrush" Color="{StaticResource AppBorderColor}" />
       <SolidColorBrush x:Key="AppSeparatorBrush" Color="{StaticResource AppSeparatorColor}" />
       <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="{StaticResource AppTextPrimaryColor}" />
+      <SolidColorBrush x:Key="AppHeadingBrush" Color="{StaticResource AppTextPrimaryColor}" />
+      <SolidColorBrush x:Key="AppOnAccentBrush" Color="#FFFFFFFF" />
       <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="{StaticResource AppTextSecondaryColor}" />
       <SolidColorBrush x:Key="AppTextDisabledBrush" Color="{StaticResource AppTextDisabledColor}" />
       <SolidColorBrush x:Key="AppSuccessBrush" Color="{StaticResource AppSuccessColor}" />
@@ -87,6 +91,7 @@
     Акцентный цвет и производные от него кисти.
     Значение AppAccentColor заменяется службой тем при выборе акцента пользователем,
     поэтому все кисти ссылаются на него через DynamicResource.
+    Цвета восьми дизайнов заданы в DesignPalettes.cs и заменяют ключи этого файла.
   -->
   <Color x:Key="AppAccentColor">#FF0A84FF</Color>
   <Color x:Key="AppAccentHoverColor">#FF3D9BFF</Color>
@@ -127,8 +132,8 @@
   <CornerRadius x:Key="AppCornerRadiusSmall">6</CornerRadius>
 
   <x:Double x:Key="AppControlHeight">34</x:Double>
-  <x:Double x:Key="AppSidebarWidth">232</x:Double>
   <x:Double x:Key="AppDicePanelWidth">376</x:Double>
+  <x:Double x:Key="AppSettingsPanelWidth">620</x:Double>
   <x:Double x:Key="AppIconSize">18</x:Double>
 
 </ResourceDictionary>

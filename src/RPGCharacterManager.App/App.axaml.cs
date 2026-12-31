@@ -9,6 +9,7 @@ using RPGCharacterManager.Core.Abstractions.Infrastructure;
 using RPGCharacterManager.Core.Abstractions.Presentation;
 using RPGCharacterManager.Infrastructure.Diagnostics;
 using RPGCharacterManager.Shared.Guards;
+using RPGCharacterManager.Shared.Results;
 using RPGCharacterManager.UI.ViewModels;
 using RPGCharacterManager.UI.Views;
 
@@ -23,12 +24,20 @@ namespace RPGCharacterManager.App;
 public sealed class App : Application
 {
     private readonly IServiceProvider _services;
+    private readonly Task<Result>? _databasePreparation;
 
     /// <summary>
     /// Создаёт приложение с уже построенным контейнером зависимостей.
     /// </summary>
     /// <param name="services">Поставщик служб приложения.</param>
-    public App(IServiceProvider services) => _services = Guard.NotNull(services);
+    public App(IServiceProvider services)
+    {
+        _services = Guard.NotNull(services);
+
+        // База готовится, пока строится окно: по очереди запуск длился бы заметно дольше.
+        var database = services.GetRequiredService<IDatabaseService>();
+        _databasePreparation = Task.Run(() => database.InitializeAsync());
+    }
 
     /// <summary>
     /// Создаёт приложение без контейнера. Конструктор используется средствами
@@ -69,12 +78,11 @@ public sealed class App : Application
 
     private async Task StartApplicationAsync(MainWindowViewModel viewModel)
     {
-        var database = _services.GetRequiredService<IDatabaseService>();
         var notifications = _services.GetRequiredService<INotificationService>();
         var backgroundTasks = _services.GetRequiredService<IBackgroundTaskService>();
 
         var result = await backgroundTasks
-            .RunAsync("Подготовка базы данных", database.InitializeAsync)
+            .RunAsync("Подготовка базы данных", _ => _databasePreparation!)
             .ConfigureAwait(true);
 
         if (result.IsFailure)

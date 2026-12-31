@@ -50,9 +50,11 @@ public static class DatabaseServiceCollectionExtensions
             {
                 DataSource = databasePath,
                 Mode = SqliteOpenMode.ReadWriteCreate,
-                Cache = SqliteCacheMode.Shared,
-                // Пул соединений и общий кэш обеспечивают быстрый доступ при большом
-                // количестве коротких операций чтения из интерфейса.
+
+                // Кэш у каждого соединения свой: в общем кэше одновременные чтения
+                // блокируют друг друга и ждут повтора по 150 мс (решение Р-110).
+                // Пул соединений сохраняет кэш между короткими операциями.
+                Cache = SqliteCacheMode.Default,
                 Pooling = true,
             }.ToString();
 

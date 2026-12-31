@@ -26,9 +26,6 @@ internal static partial class UiLog
     [LoggerMessage(EventId = 3006, Level = LogLevel.Error, Message = "Не удалось сохранить настройки из окна настроек.")]
     public static partial void SettingsUpdateFailed(ILogger logger, Exception exception);
 
-    [LoggerMessage(EventId = 3007, Level = LogLevel.Error, Message = "Сбой раздела помощника.")]
-    public static partial void AiSectionFailed(ILogger logger, Exception exception);
-
     [LoggerMessage(EventId = 3008, Level = LogLevel.Error, Message = "Не удалось прочитать горячие клавиши макросов.")]
     public static partial void MacroShortcutsFailed(ILogger logger, Exception exception);
 }

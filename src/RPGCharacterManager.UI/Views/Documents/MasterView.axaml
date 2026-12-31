@@ -71,6 +71,12 @@
 
           <ScrollViewer IsVisible="{Binding !IsEmpty}">
             <ItemsControl ItemsSource="{Binding Rows}" Margin="10">
+              <!-- Создаются только видимые карточки: на сотнях персонажей окно иначе замирало. -->
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:MasterRowViewModel">
                   <Border Classes="Карточка" Margin="0,0,0,8" Padding="12">
@@ -88,7 +94,7 @@
                                   CornerRadius="4"
                                   Padding="6,1"
                                   IsVisible="{Binding Character.IsCurrentTurn}">
-                            <TextBlock Text="ходит" FontSize="11" />
+                            <TextBlock Text="ходит" FontSize="11" Foreground="{DynamicResource AppOnAccentBrush}" />
                           </Border>
                         </StackPanel>
 

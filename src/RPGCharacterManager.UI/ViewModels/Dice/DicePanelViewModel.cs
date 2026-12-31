@@ -9,7 +9,7 @@ using RPGCharacterManager.Core.Abstractions.Infrastructure;
 using RPGCharacterManager.Core.Events;
 using RPGCharacterManager.Shared.Guards;
 using RPGCharacterManager.Shared.Results;
-using RPGCharacterManager.UI.Controls;
+using RPGCharacterManager.UI.DiceScene;
 
 namespace RPGCharacterManager.UI.ViewModels.Dice;
 
@@ -56,7 +56,7 @@ public sealed partial class DicePanelViewModel : ViewModelBase, IDisposable
     private bool _isRolling;
 
     [ObservableProperty]
-    private IReadOnlyList<DieCast>? _casts;
+    private DiceThrow? _throw;
 
     [ObservableProperty]
     private Color? _dieColor;
@@ -343,10 +343,10 @@ public sealed partial class DicePanelViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // Повтор восстанавливает и способ броска, и название: любимый бросок
-        // сохраняли целиком, а не одну лишь формулу.
+        // Запись повторяется целиком, вместе со способом броска, но выбранный
+        // в панели режим не меняется: иначе повтор старого броска с помехой
+        // незаметно занижал бы и следующие броски.
         Expression = row.Outcome.Expression;
-        Mode = row.Outcome.Mode;
         Title = row.Outcome.Title ?? string.Empty;
         DieColor = null;
 
@@ -428,15 +428,21 @@ public sealed partial class DicePanelViewModel : ViewModelBase, IDisposable
 
     /// <summary>Переключает панель на обычный бросок.</summary>
     [RelayCommand]
-    private void SetNormal() => Mode = RollMode.Normal;
+    private void SetNormal() => SelectMode(RollMode.Normal);
 
-    /// <summary>Переключает панель на бросок с преимуществом.</summary>
+    /// <summary>Включает или выключает преимущество для следующего броска.</summary>
     [RelayCommand]
-    private void SetAdvantage() => Mode = RollMode.Advantage;
+    private void SetAdvantage() => SelectMode(RollMode.Advantage);
 
-    /// <summary>Переключает панель на бросок с помехой.</summary>
+    /// <summary>Включает или выключает помеху для следующего броска.</summary>
     [RelayCommand]
-    private void SetDisadvantage() => Mode = RollMode.Disadvantage;
+    private void SetDisadvantage() => SelectMode(RollMode.Disadvantage);
+
+    /// <summary>
+    /// Выбирает режим следующего броска; повторное нажатие возвращает обычный.
+    /// </summary>
+    /// <param name="mode">Режим нажатой кнопки.</param>
+    private void SelectMode(RollMode mode) => Mode = Mode == mode ? RollMode.Normal : mode;
 
     /// <summary>
     /// Выполняет выбранную проверку навыка или спасбросок с итоговым бонусом персонажа.
@@ -494,6 +500,13 @@ public sealed partial class DicePanelViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        // Помеха и преимущество действуют на один бросок. Забытый режим незаметно
+        // искажал бы все следующие результаты.
+        if (request.Mode == Mode)
+        {
+            Mode = RollMode.Normal;
+        }
+
         var outcome = result.Value;
 
         IsRolling = true;
@@ -501,11 +514,16 @@ public sealed partial class DicePanelViewModel : ViewModelBase, IDisposable
 
         // Кубики отправляются в полёт, а итог объявляется, когда они улягутся:
         // иначе число появлялось бы раньше, чем кубик его показал.
-        Casts = outcome.Dice;
+        // Большая горсть рассчитывается до секунды, поэтому расчёт идёт в стороне от окна.
+        var thrown = await Task
+            .Run(() => DiceThrow.Create(outcome.Dice, Random.Shared.Next()), cancellationToken)
+            .ConfigureAwait(true);
 
-        if (IsAnimated && outcome.Dice.Count > 0)
+        Throw = thrown;
+
+        if (IsAnimated && thrown.Dice.Count > 0)
         {
-            await Task.Delay(DiceTray.DurationOf(outcome.Dice.Count), cancellationToken).ConfigureAwait(true);
+            await Task.Delay(thrown.Duration, cancellationToken).ConfigureAwait(true);
         }
 
         LastRoll = new RollRowViewModel(outcome);

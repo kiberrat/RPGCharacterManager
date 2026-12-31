@@ -4,7 +4,6 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
-using RPGCharacterManager.Core.Abstractions.Ai;
 using RPGCharacterManager.Core.Abstractions.Data;
 using RPGCharacterManager.Core.Abstractions.Distribution;
 using RPGCharacterManager.Core.Abstractions.Infrastructure;
@@ -18,7 +17,7 @@ using RPGCharacterManager.UI.Shell;
 namespace RPGCharacterManager.UI.ViewModels.Documents;
 
 /// <summary>
-/// Документ «Настройки»: редактирование пользовательских параметров приложения.
+/// Панель «Настройки»: редактирование пользовательских параметров приложения.
 ///
 /// Изменение любого параметра сразу сохраняется и применяется — отдельная кнопка
 /// сохранения не требуется, что соответствует требованию автоматического сохранения
@@ -29,7 +28,6 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
     private readonly ISettingsService _settings;
     private readonly INotificationService _notifications;
     private readonly IAppPathService _paths;
-    private readonly IAiClient _ai;
     private readonly IApplicationUpdateService _updates;
     private readonly IDiagnosticsService _diagnostics;
     private readonly IBackupService _backups;
@@ -43,11 +41,12 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
     /// </summary>
     private bool _isApplyingExternalUpdate;
 
-    /// <summary>Служба, для которой собран текущий список моделей.</summary>
-    private AiProvider? _modelsProvider;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStandardDesign))]
+    private ThemeOption _selectedTheme = ThemeOption.All[0];
 
     [ObservableProperty]
-    private ThemeMode _theme;
+    private bool _designAnimationEnabled;
 
     [ObservableProperty]
     private AccentColor _accent;
@@ -80,21 +79,6 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
     private bool _isSendingDiagnostics;
 
     [ObservableProperty]
-    private AiProvider _aiProvider;
-
-    [ObservableProperty]
-    private string _aiApiKey = string.Empty;
-
-    [ObservableProperty]
-    private string _aiModel = string.Empty;
-
-    [ObservableProperty]
-    private AiStyle _aiStyle;
-
-    [ObservableProperty]
-    private string _aiCheckText = string.Empty;
-
-    [ObservableProperty]
     private string _updateStatusText = string.Empty;
 
     [ObservableProperty]
@@ -118,42 +102,40 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
     /// <param name="settings">Служба пользовательских настроек.</param>
     /// <param name="notifications">Служба всплывающих уведомлений.</param>
     /// <param name="paths">Служба путей пользовательских данных.</param>
-    /// <param name="ai">Клиент службы языковой модели.</param>
     /// <param name="updates">Служба обновления приложения.</param>
     /// <param name="diagnostics">Добровольная диагностика.</param>
     /// <param name="backups">Служба резервного копирования.</param>
     /// <param name="dialogs">Служба диалогов.</param>
     /// <param name="eventBus">Шина событий.</param>
     /// <param name="dispatcher">Диспетчер потока пользовательского интерфейса.</param>
+    /// <param name="about">Сведения о приложении и хранилище данных.</param>
     /// <param name="logger">Журналировщик.</param>
     public SettingsViewModel(
         ISettingsService settings,
         INotificationService notifications,
         IAppPathService paths,
-        IAiClient ai,
         IApplicationUpdateService updates,
         IDiagnosticsService diagnostics,
         IBackupService backups,
         IDialogService dialogs,
         IEventBus eventBus,
         IUiDispatcher dispatcher,
+        AboutViewModel about,
         ILogger<SettingsViewModel> logger)
         : base(CoreShellContributor.SettingsDocumentId, "Настройки")
     {
         _settings = Guard.NotNull(settings);
         _notifications = Guard.NotNull(notifications);
         _paths = Guard.NotNull(paths);
-        _ai = Guard.NotNull(ai);
         _updates = Guard.NotNull(updates);
         _diagnostics = Guard.NotNull(diagnostics);
         _backups = Guard.NotNull(backups);
         _dialogs = Guard.NotNull(dialogs);
+        About = Guard.NotNull(about);
         _logger = Guard.NotNull(logger);
 
         Guard.NotNull(eventBus);
         Guard.NotNull(dispatcher);
-
-        AiModels = [];
 
         // Настройки могут измениться и вне этого документа — например,
         // сочетанием клавиш изменения масштаба. Страница обязана оставаться
@@ -166,54 +148,26 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
         UpdateStatusText = GetInitialUpdateStatus();
     }
 
+    /// <summary>Сведения о приложении и хранилище данных.</summary>
+    public AboutViewModel About { get; }
+
     /// <inheritdoc />
     public void Dispose() => _settingsSubscription.Dispose();
 
-    /// <summary>
-    /// Запрашивает у службы состав её моделей при открытии настроек.
-    ///
-    /// Встроенный перечень моделей устаревает, а состав службы меняется без
-    /// участия приложения. Требовать от пользователя нажать «Обновить список»
-    /// значит показывать ему неполный выбор до тех пор, пока он не догадается
-    /// это сделать, — поэтому список запрашивается сам, как только есть ключ.
-    /// </summary>
-    /// <param name="cancellationToken">Токен отмены.</param>
-    /// <returns>Задача, завершающаяся сразу: список читается в стороне.</returns>
+    /// <inheritdoc />
     public override Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        if (_ai.IsConfigured)
-        {
-            // Ответа службы раздел не ждёт: оболочка показывает документ только
-            // после его подготовки, и медленная служба задержала бы открытие
-            // настроек целиком, а недоступная — не дала бы открыть их вовсе.
-            // Список моделей появится, когда придёт; до тех пор показан встроенный.
-            _ = LoadAiModelsAsync(cancellationToken);
-        }
+        // Проверка хранилища идёт в стороне: открытие настроек её не ждёт.
+        About.RefreshCommand.Execute(null);
 
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Читает список моделей, не задерживая открытие раздела.
-    /// </summary>
-    /// <param name="cancellationToken">Токен отмены.</param>
-    /// <returns>Задача, завершающаяся после чтения.</returns>
-    private async Task LoadAiModelsAsync(CancellationToken cancellationToken)
-    {
-        await RefreshAiModelsAsync(cancellationToken).ConfigureAwait(true);
+    /// <summary>Доступные варианты оформления.</summary>
+    public IReadOnlyList<ThemeOption> ThemeOptions => ThemeOption.All;
 
-        // Отчёт о числе моделей нужен только тогда, когда пользователь сам
-        // нажал «Обновить список»: при открытии настроек это шум.
-        AiCheckText = string.Empty;
-    }
-
-    /// <summary>Доступные режимы оформления.</summary>
-    public IReadOnlyList<ThemeOption> ThemeOptions { get; } =
-    [
-        new(ThemeMode.Dark, "Тёмная"),
-        new(ThemeMode.Light, "Светлая"),
-        new(ThemeMode.System, "Как в Windows"),
-    ];
+    /// <summary>Выбрано стандартное оформление: только в нём действует выбор акцента.</summary>
+    public bool IsStandardDesign => SelectedTheme.Design == AppDesign.Standard;
 
     /// <summary>Доступные акцентные цвета.</summary>
     public IReadOnlyList<AccentOption> AccentOptions { get; } =
@@ -224,35 +178,6 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
         new(AccentColor.Purple, "Фиолетовый"),
         new(AccentColor.Orange, "Оранжевый"),
     ];
-
-    /// <summary>Доступные службы языковых моделей.</summary>
-    public IReadOnlyList<AiProviderOption> AiProviderOptions { get; } =
-    [
-        new(AiProvider.Groq, "Groq"),
-        new(AiProvider.OpenRouter, "OpenRouter (бесплатные модели)"),
-        new(AiProvider.GoogleAi, "Google AI Studio (Gemini)"),
-    ];
-
-    /// <summary>Название выбранной службы.</summary>
-    public string AiServiceTitle => _ai.Service.Title;
-
-    /// <summary>Страница, на которой выдаётся ключ выбранной службы.</summary>
-    public string AiKeyPage => _ai.Service.KeyPage;
-
-    /// <summary>Что стоит знать о выбранной службе.</summary>
-    public string AiServiceNotice => _ai.Service.Notice;
-
-    /// <summary>Доступные стили ответов помощника.</summary>
-    public IReadOnlyList<AiStyleOption> AiStyleOptions { get; } =
-    [
-        new(AiStyle.Brief, "Кратко"),
-        new(AiStyle.Detailed, "Подробно"),
-        new(AiStyle.GameMaster, "Как мастер игры"),
-        new(AiStyle.Technical, "Технически"),
-    ];
-
-    /// <summary>Модели, доступные для выбора.</summary>
-    public ObservableCollection<string> AiModels { get; }
 
     /// <summary>Минимально допустимый размер шрифта.</summary>
     public double MinimumFontSize { get; } = AppSettings.MinimumFontSize;
@@ -453,133 +378,6 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
     }
 
     /// <summary>
-    /// Проверяет связь со службой языковой модели и показывает итог рядом с ключом.
-    ///
-    /// Проверка выполняет настоящий запрос, а не просто сверяет длину ключа:
-    /// иначе она подтверждала бы лишь то, что поле заполнено.
-    /// </summary>
-    /// <param name="cancellationToken">Токен отмены.</param>
-    /// <returns>Задача, завершающаяся после проверки.</returns>
-    [RelayCommand]
-    private async Task CheckAiAsync(CancellationToken cancellationToken)
-    {
-        // Состав моделей у служб меняется: встроенный перечень успевает устареть,
-        // и проверка спотыкалась о модель, закрытую для новых пользователей.
-        // Поэтому список сначала запрашивается у службы: ключ к этому времени
-        // уже введён, и проверять есть чем.
-        await RefreshAiModelsAsync(cancellationToken).ConfigureAwait(true);
-
-        AiCheckText = "Проверяем связь…";
-
-        // Сбой проверки не должен закрывать приложение: команда выполняется
-        // в потоке интерфейса, и необработанное исключение обрывает работу
-        // вместе со всеми открытыми разделами.
-        try
-        {
-            var result = await _ai.CheckAsync(cancellationToken).ConfigureAwait(true);
-
-            if (result.IsFailure)
-            {
-                AiCheckText = result.Error!;
-                return;
-            }
-
-            var connection = result.Value;
-
-            AiCheckText =
-                $"Связь есть: модель {connection.Model} ответила за " +
-                $"{connection.Latency.TotalSeconds.ToString("0.0", CultureInfo.CurrentCulture)} с. " +
-                $"Моделей доступно: {connection.AvailableModels}.";
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            UiLog.SettingsUpdateFailed(_logger, exception);
-
-            AiCheckText = $"Проверка связи сорвалась: {exception.Message}";
-        }
-    }
-
-    /// <summary>
-    /// Перечитывает список моделей, доступных по заданному ключу.
-    /// </summary>
-    /// <param name="cancellationToken">Токен отмены.</param>
-    /// <returns>Задача, завершающаяся после чтения.</returns>
-    [RelayCommand]
-    private async Task RefreshAiModelsAsync(CancellationToken cancellationToken)
-    {
-        Shared.Results.Result<IReadOnlyList<string>> result;
-
-        try
-        {
-            result = await _ai.GetModelsAsync(cancellationToken).ConfigureAwait(true);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            UiLog.SettingsUpdateFailed(_logger, exception);
-
-            AiCheckText = $"Не удалось прочитать список моделей: {exception.Message}";
-            return;
-        }
-
-        if (result.IsFailure)
-        {
-            AiCheckText = result.Error!;
-            return;
-        }
-
-        var selected = AiModel;
-
-        AiModels.Clear();
-
-        foreach (var model in result.Value)
-        {
-            AiModels.Add(model);
-        }
-
-        _modelsProvider = _settings.Current.AiProvider;
-
-        // Модель, оставшаяся от другой службы, в новом списке не существует:
-        // сохранять её выбор — верный способ получить отказ при первом запросе.
-        AiModel = AiModels.Contains(selected) ? selected : AiModels.FirstOrDefault() ?? selected;
-
-        AiCheckText = AiModels.Count > 0
-            ? $"Служба вернула подходящих моделей: {AiModels.Count}."
-            : "Служба не вернула ни одной подходящей модели.";
-    }
-
-    /// <summary>
-    /// Готовит список моделей выбранной службы.
-    ///
-    /// Список, полученный от службы, сохраняется до смены службы: настройки
-    /// перечитываются при любом изменении — вплоть до каждого знака, введённого
-    /// в поле ключа, — и заполнение списка заново стирало бы полученный перечень
-    /// сразу после нажатия «Обновить список».
-    /// </summary>
-    private void EnsureAiModels()
-    {
-        if (_modelsProvider != _settings.Current.AiProvider || AiModels.Count == 0)
-        {
-            AiModels.Clear();
-
-            foreach (var model in _ai.RecommendedModels)
-            {
-                AiModels.Add(model);
-            }
-
-            _modelsProvider = _settings.Current.AiProvider;
-        }
-
-        // Выбранная модель обязана быть в списке: иначе поле выбора покажет
-        // пустоту, хотя запросы уходят к вполне определённой модели.
-        var current = _ai.Model;
-
-        if (!AiModels.Contains(current))
-        {
-            AiModels.Insert(0, current);
-        }
-    }
-
-    /// <summary>
     /// Возвращает все параметры к значениям по умолчанию.
     /// </summary>
     /// <returns>Задача, завершающаяся после сохранения параметров.</returns>
@@ -591,6 +389,8 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
         await ApplyAsync(settings =>
         {
             settings.Theme = defaults.Theme;
+            settings.Design = defaults.Design;
+            settings.DesignAnimationEnabled = defaults.DesignAnimationEnabled;
             settings.Accent = defaults.Accent;
             settings.FontSize = defaults.FontSize;
             settings.InterfaceScale = defaults.InterfaceScale;
@@ -606,7 +406,10 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
         _notifications.Show("Параметры возвращены к значениям по умолчанию", NotificationKind.Success);
     }
 
-    partial void OnThemeChanged(ThemeMode value) => Persist(settings => settings.Theme = value);
+    partial void OnSelectedThemeChanged(ThemeOption value) => Persist(value.WriteTo);
+
+    partial void OnDesignAnimationEnabledChanged(bool value) =>
+        Persist(settings => settings.DesignAnimationEnabled = value);
 
     partial void OnAccentChanged(AccentColor value) => Persist(settings => settings.Accent = value);
 
@@ -666,49 +469,6 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
         finally { IsSendingDiagnostics = false; }
     }
 
-    partial void OnAiApiKeyChanged(string value) => Persist(settings => settings.SetAiKey(value));
-
-    partial void OnAiModelChanged(string value) => Persist(settings => settings.SetAiModel(value));
-
-    partial void OnAiStyleChanged(AiStyle value) => Persist(settings => settings.AiStyle = value);
-
-    partial void OnAiProviderChanged(AiProvider value)
-    {
-        if (_isApplyingExternalUpdate)
-        {
-            return;
-        }
-
-        _ = ChangeProviderAsync(value);
-    }
-
-    /// <summary>
-    /// Переключает службу языковых моделей.
-    ///
-    /// Ключ и модель у каждой службы свои, поэтому после переключения поля
-    /// перечитываются, а список моделей запрашивается заново: модели одной службы
-    /// в другой не существуют.
-    /// </summary>
-    /// <param name="value">Выбранная служба.</param>
-    /// <returns>Задача, завершающаяся после переключения.</returns>
-    private async Task ChangeProviderAsync(AiProvider value)
-    {
-        await ApplyAsync(settings => settings.AiProvider = value).ConfigureAwait(true);
-
-        LoadFromSettings();
-
-        OnPropertyChanged(nameof(AiServiceTitle));
-        OnPropertyChanged(nameof(AiKeyPage));
-        OnPropertyChanged(nameof(AiServiceNotice));
-
-        AiCheckText = string.Empty;
-
-        if (_ai.IsConfigured)
-        {
-            await RefreshAiModelsAsync(CancellationToken.None).ConfigureAwait(true);
-        }
-    }
-
     private void LoadFromSettings()
     {
         _isApplyingExternalUpdate = true;
@@ -717,7 +477,8 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
         {
             var current = _settings.Current;
 
-            Theme = current.Theme;
+            SelectedTheme = ThemeOption.Find(current);
+            DesignAnimationEnabled = current.DesignAnimationEnabled;
             Accent = current.Accent;
             FontSize = current.FontSize;
             InterfaceScale = current.InterfaceScale;
@@ -732,13 +493,6 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
                 : _diagnostics.IsConfigured
                     ? "Отправка работает в фоне. Данные накапливаются только после согласия."
                     : "В этой сборке адрес сервера ещё не настроен; отправка недоступна.";
-            AiProvider = current.AiProvider;
-            AiApiKey = current.GetAiKey() ?? string.Empty;
-            AiStyle = current.AiStyle;
-
-            EnsureAiModels();
-
-            AiModel = _ai.Model;
         }
         finally
         {
@@ -770,30 +524,9 @@ public sealed partial class SettingsViewModel : DocumentViewModelBase, IDisposab
     }
 
     /// <summary>
-    /// Вариант выбора режима оформления.
-    /// </summary>
-    /// <param name="Value">Режим оформления.</param>
-    /// <param name="Title">Отображаемое название.</param>
-    public sealed record ThemeOption(ThemeMode Value, string Title);
-
-    /// <summary>
     /// Вариант выбора акцентного цвета.
     /// </summary>
     /// <param name="Value">Акцентный цвет.</param>
     /// <param name="Title">Отображаемое название.</param>
     public sealed record AccentOption(AccentColor Value, string Title);
-
-    /// <summary>
-    /// Вариант выбора стиля ответов помощника.
-    /// </summary>
-    /// <param name="Value">Стиль ответа.</param>
-    /// <param name="Title">Отображаемое название.</param>
-    public sealed record AiStyleOption(AiStyle Value, string Title);
-
-    /// <summary>
-    /// Вариант выбора службы языковых моделей.
-    /// </summary>
-    /// <param name="Value">Служба.</param>
-    /// <param name="Title">Отображаемое название.</param>
-    public sealed record AiProviderOption(AiProvider Value, string Title);
 }

@@ -51,7 +51,7 @@ dotnet publish $project -c Release -r win-x64 --self-contained true `
     -p:Version=$Version `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
-    -p:EnableCompressionInSingleFile=true `
+    -p:PublishReadyToRun=true `
     -p:DebugType=none `
     -p:AllowedReferenceRelatedFileExtensions=none `
     -o $publishDir

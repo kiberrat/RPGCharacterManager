@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:RPGCharacterManager.UI.ViewModels.Documents"
+             xmlns:shellVm="clr-namespace:RPGCharacterManager.UI.ViewModels.Shell"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
+             x:Class="RPGCharacterManager.UI.Views.Documents.NewTabView"
+             x:DataType="vm:NewTabViewModel">
+
+  <!-- Страница намеренно пуста: на ней только плитки, выбирать больше не из чего. -->
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ItemsControl ItemsSource="{Binding Tiles}"
+                  MaxWidth="880"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Margin="{DynamicResource AppDocumentPadding}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="shellVm:NavigationItemViewModel">
+          <Button Classes="Плитка"
+                  AutomationProperties.Name="{Binding Title}"
+                  Command="{Binding $parent[ItemsControl].((vm:NewTabViewModel)DataContext).OpenCommand}"
+                  CommandParameter="{Binding}">
+            <StackPanel Spacing="14">
+              <Path Classes="Значок"
+                    Data="{Binding Icon}"
+                    IsVisible="{Binding HasIcon}" />
+              <TextBlock Text="{Binding Title}"
+                         TextAlignment="Center"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </ScrollViewer>
+
+</UserControl>

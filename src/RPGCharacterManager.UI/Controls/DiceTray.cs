@@ -7,108 +7,40 @@ using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Threading;
-using RPGCharacterManager.Core.Abstractions.Dice;
-using RPGCharacterManager.Core.Models.Dice;
+using RPGCharacterManager.UI.DiceScene;
 
 namespace RPGCharacterManager.UI.Controls;
 
 /// <summary>
-/// Сцена броска: летящие, вращающиеся и падающие кубики.
+/// Стол для бросков: объёмные кубики катятся по нему, стукаются и замирают.
 ///
-/// Кубик показан настоящим телом — тетраэдром, кубом, трапецоэдром, икосаэдром или
-/// шаром, — которое поворачивается в пространстве, а не набором заранее нарисованных
-/// кадров. Поэтому любой кубик, включая созданный пользователем с произвольным числом
-/// граней, бросается одинаково: форму даёт <see cref="DieMesh"/>, а сцена показывает её.
-///
-/// Исход броска известен до начала полёта: его вычислила служба бросков. Полёт —
-/// показ уже полученного результата, поэтому кубик приземляется нужной гранью
-/// к зрителю, а отключение полёта ничего не меняет в игре.
+/// Движение целиком рассчитано заранее (<see cref="DiceThrow"/>), здесь оно только
+/// показывается: камера смотрит на стол сверху и наискось, а когда кубики улеглись,
+/// приближается к ним, чтобы выпавшие числа легко читались.
 /// </summary>
 public sealed class DiceTray : Control
 {
-    /// <summary>Длительность кувыркания кубика.</summary>
-    private static readonly TimeSpan TumbleDuration = TimeSpan.FromMilliseconds(950);
-
-    /// <summary>Длительность доворота кубика нужной гранью к зрителю.</summary>
-    private static readonly TimeSpan SettleDuration = TimeSpan.FromMilliseconds(420);
-
-    /// <summary>Задержка между началом полёта соседних кубиков.</summary>
-    private static readonly TimeSpan CascadeDelay = TimeSpan.FromMilliseconds(70);
-
-    /// <summary>
-    /// Наибольшее количество кубиков, вылетающих друг за другом.
-    /// Бросок из десятков костей иначе тянулся бы недопустимо долго.
-    /// </summary>
-    private const int MaximumCascade = 6;
-
-    /// <summary>Частота обновления сцены: примерно шестьдесят кадров в секунду.</summary>
     private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(16);
 
-    /// <summary>Расстояние от зрителя до центра сцены в радиусах кубика.</summary>
-    private const float CameraDistance = 4.2f;
+    /// <summary>Наклон камеры: почти сверху, иначе верхнюю грань не прочесть.</summary>
+    private const float CameraPitch = 1.08f;
 
-    /// <summary>Высота, с которой падает кубик, в его радиусах.</summary>
-    private const double DropHeight = 2.6;
+    /// <summary>Наибольший радиус кубика вблизи относительно высоты стола.</summary>
+    private const float LargestDie = 0.27f;
 
-    /// <summary>Количество касаний поверхности за время падения.</summary>
-    private const double BounceCount = 2.5;
-
-    /// <summary>Во сколько раз затухает подскок к концу падения.</summary>
-    private const double BounceDecay = 40;
-
-    /// <summary>Скорость вращения кубика в оборотах за секунду в начале полёта.</summary>
-    private const float SpinSpeed = 2.4f;
-
-    /// <summary>Затухание вращения: к концу кувыркания кубик почти останавливается.</summary>
-    private const float SpinDecay = 2.6f;
-
-    /// <summary>Наибольшее смещение кубика вбок при падении, в его радиусах.</summary>
-    private const double DriftRange = 0.9;
-
-    /// <summary>
-    /// Наклон кубика после приземления.
-    ///
-    /// Точно перпендикулярная зрителю грань выглядит плоским квадратом: кубик
-    /// перестаёт читаться как тело. Небольшой наклон оставляет число полностью
-    /// видимым и возвращает предмету объём.
-    /// </summary>
-    private const float LandingTilt = 0.26f;
-
-    /// <summary>Направление на источник света.</summary>
-    private static readonly Vector3 LightDirection =
-        Vector3.Normalize(new Vector3(-0.35f, 0.75f, 0.55f));
-
-    /// <summary>Наименьшая освещённость грани: теневая сторона не должна быть чёрной.</summary>
-    private const double AmbientLight = 0.42;
-
-    /// <summary>Во сколько раз темнее цвет кубика на неосвещённой грани.</summary>
-    private const double ShadowFactor = 0.45;
-
-    /// <summary>Насколько освещённая грань высветляется к белому.</summary>
-    private const double HighlightMix = 0.30;
-
-    /// <summary>Количество заготовленных оттенков грани.</summary>
+    private const double AmbientLight = 0.34;
+    private const double ShadowFactor = 0.42;
+    private const double HighlightMix = 0.32;
     private const int ShadeCount = 32;
 
-    /// <summary>Размер шрифта, которым готовятся числа граней.</summary>
     private const double LabelBaseSize = 48;
 
-    /// <summary>Наименьшая обращённость грани к зрителю, при которой видно число.</summary>
-    private const double LabelVisibility = 0.45;
+    /// <summary>Доля высоты шрифта, которую занимают сами цифры.</summary>
+    private const double DigitHeight = 0.72;
 
-    /// <summary>Обращённость грани, при которой число показано полностью.</summary>
-    private const double LabelFullVisibility = 0.82;
-
-    /// <summary>Отношение размера числа к размеру грани.</summary>
-    private const double LabelScale = 1.5;
-
-    /// <summary>Во сколько раз выпавшее число крупнее остальных.</summary>
-    private const double ResultScale = 1.18;
-
-    /// <summary>Толщина обводки выпавшего числа.</summary>
+    private const double SmallestLabel = 4;
+    private const float SmallestResult = 8.5f;
     private const double ResultOutline = 2.2;
-
-    /// <summary>Насыщенность цвета выпавшего числа.</summary>
     private const double ResultSaturation = 0.85;
 
     /// <summary>
@@ -120,29 +52,39 @@ public sealed class DiceTray : Control
     /// <summary>Цвет выпавшего числа на кубике без собственного оттенка.</summary>
     private static readonly Color NeutralResultColor = Color.FromRgb(0xFF, 0xD2, 0x4A);
 
-    /// <summary>Доля ячейки, которую занимает кубик.</summary>
-    private const double CellFill = 0.40;
+    private static readonly Vector3 LightDirection = Vector3.Normalize(new Vector3(-0.45f, 1f, -0.35f));
+    private static readonly Vector3 Forward = new(0, -MathF.Sin(CameraPitch), -MathF.Cos(CameraPitch));
+    private static readonly Vector3 CameraUp = new(0, MathF.Cos(CameraPitch), -MathF.Sin(CameraPitch));
 
-    private readonly List<FlyingDie> _dice = [];
-    private readonly List<VisibleFace> _visible = [];
-    private readonly List<Point> _polygon = [];
+    // Стол темнее своего окружения при любом оформлении: свет собран в середине.
+    private static readonly IBrush TableBrush = new ImmutableRadialGradientBrush(
+        [
+            new ImmutableGradientStop(0, Color.FromArgb(0x24, 0, 0, 0)),
+            new ImmutableGradientStop(1, Color.FromArgb(0x66, 0, 0, 0)),
+        ],
+        radiusX: new RelativeScalar(0.75, RelativeUnit.Relative),
+        radiusY: new RelativeScalar(0.85, RelativeUnit.Relative));
+
+    private static readonly ImmutableSolidColorBrush ShadowBrush = new(Colors.Black);
+
+    private readonly List<(ThrownDie Die, DiePose Pose, float Depth)> _order = [];
+    private readonly List<Point> _outline = [];
     private readonly Dictionary<string, FormattedText> _labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Geometry> _outlines = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = new();
 
     private ImmutableSolidColorBrush[]? _shades;
-    private ImmutableSolidColorBrush? _shadow;
+    private IPen[]? _edges;
+    private IBrush? _ball;
     private ImmutableSolidColorBrush? _result;
-    private IPen? _edge;
     private IPen? _resultOutline;
-    private TimeSpan _duration;
 
-    /// <summary>Выпавшие кубики, показываемые на сцене.</summary>
-    public static readonly StyledProperty<IReadOnlyList<DieCast>?> CastsProperty =
-        AvaloniaProperty.Register<DiceTray, IReadOnlyList<DieCast>?>(nameof(Casts));
+    /// <summary>Рассчитанный бросок, показываемый на столе.</summary>
+    public static readonly StyledProperty<DiceThrow?> ThrowProperty =
+        AvaloniaProperty.Register<DiceTray, DiceThrow?>(nameof(Throw));
 
-    /// <summary>Показывать полёт кубика. Без него кубик появляется сразу приземлившимся.</summary>
+    /// <summary>Показывать полёт кубика. Без него кубик появляется сразу лежащим.</summary>
     public static readonly StyledProperty<bool> IsAnimatedProperty =
         AvaloniaProperty.Register<DiceTray, bool>(nameof(IsAnimated), true);
 
@@ -157,25 +99,19 @@ public sealed class DiceTray : Control
     public static readonly StyledProperty<Color?> CustomColorProperty =
         AvaloniaProperty.Register<DiceTray, Color?>(nameof(CustomColor));
 
-    /// <summary>
-    /// Создаёт сцену броска.
-    /// </summary>
+    /// <summary>Создаёт стол для бросков.</summary>
     public DiceTray()
     {
-        // Кубик уходит выше края сцены: без отсечения он рисовался бы поверх
-        // соседних частей панели.
         ClipToBounds = true;
-
-        // Кадры отсчитывает таймер, а не анимация свойства: положение и поворот
-        // кубика задаёт расчёт полёта, и промежуточные значения интерполировать нечем.
         _timer = new DispatcherTimer(FrameInterval, DispatcherPriority.Render, OnFrame);
+        _timer.Stop();
     }
 
-    /// <summary>Выпавшие кубики, показываемые на сцене.</summary>
-    public IReadOnlyList<DieCast>? Casts
+    /// <summary>Рассчитанный бросок, показываемый на столе.</summary>
+    public DiceThrow? Throw
     {
-        get => GetValue(CastsProperty);
-        set => SetValue(CastsProperty, value);
+        get => GetValue(ThrowProperty);
+        set => SetValue(ThrowProperty, value);
     }
 
     /// <summary>Показывать полёт кубика.</summary>
@@ -199,30 +135,13 @@ public sealed class DiceTray : Control
         set => SetValue(CustomColorProperty, value);
     }
 
-    /// <summary>Перо, которым обводятся рёбра граней.</summary>
-    private IPen Edge
-    {
-        get
-        {
-            const double EdgeOpacity = 0.35;
-            const double EdgeThickness = 1;
+    private Color Paint => CustomColor ?? DieColor;
 
-            return _edge ??= new ImmutablePen(
-                new ImmutableSolidColorBrush(Colors.White, EdgeOpacity),
-                EdgeThickness);
-        }
-    }
+    private ImmutableSolidColorBrush ResultBrush => _result ??= new ImmutableSolidColorBrush(HighlightColor(Paint));
 
-    /// <summary>
-    /// Возвращает длительность полёта указанного количества кубиков.
-    ///
-    /// Модель представления ждёт это время, прежде чем объявить итог броска:
-    /// иначе число появилось бы раньше, чем кубик успел его показать.
-    /// </summary>
-    /// <param name="count">Количество кубиков в броске.</param>
-    /// <returns>Длительность полёта.</returns>
-    public static TimeSpan DurationOf(int count) =>
-        TumbleDuration + SettleDuration + (CascadeDelay * Math.Clamp(count - 1, 0, MaximumCascade));
+    private IPen ResultPen => _resultOutline ??= new ImmutablePen(
+        new ImmutableSolidColorBrush(ContrastColor(Paint)),
+        ResultOutline);
 
     /// <inheritdoc />
     public override void Render(DrawingContext context)
@@ -231,33 +150,57 @@ public sealed class DiceTray : Control
 
         var size = Bounds.Size;
 
-        if (_dice.Count == 0 || size.Width <= 0 || size.Height <= 0)
+        if (size.Width <= 0 || size.Height <= 0)
         {
             return;
         }
 
-        // Пока таймер работает, время берётся у секундомера; после остановки
-        // кубики лежат, и время равно полной длительности полёта. Тот же путь
-        // приводит к лежащим кубикам при отключённой анимации.
-        var elapsed = _timer.IsEnabled ? _clock.Elapsed : _duration;
+        const double Corner = 10;
+        var table = new RoundedRect(new Rect(size), Corner);
+        context.DrawRectangle(TableBrush, null, table);
 
-        var columns = Math.Clamp(
-            (int)Math.Ceiling(Math.Sqrt(_dice.Count * size.Width / size.Height)),
-            1,
-            _dice.Count);
-
-        var rows = (int)Math.Ceiling(_dice.Count / (double)columns);
-        var cellWidth = size.Width / columns;
-        var cellHeight = size.Height / rows;
-        var radius = Math.Min(cellWidth, cellHeight) * CellFill;
-
-        for (var index = 0; index < _dice.Count; index++)
+        if (Throw is not { Dice.Count: > 0 } thrown)
         {
-            var cell = new Point(
-                ((index % columns) + 0.5) * cellWidth,
-                ((index / columns) + 0.5) * cellHeight);
+            return;
+        }
 
-            Draw(context, _dice[index], cell, radius, elapsed);
+        using var clip = context.PushClip(table);
+
+        // Пока таймер работает, время берётся у секундомера; после остановки
+        // и при отключённом показе кубики просто лежат.
+        var time = _timer.IsEnabled ? _clock.Elapsed.TotalSeconds : thrown.Duration.TotalSeconds;
+        var focus = (float)Math.Clamp((time - thrown.RestTime) / DiceThrow.FocusTime, 0, 1);
+        focus = focus * focus * (3 - (2 * focus));
+
+        var camera = Camera.Between(WholeTable(thrown, size), Closeup(thrown, size), focus);
+
+        _order.Clear();
+
+        foreach (var die in thrown.Dice)
+        {
+            var pose = die.PoseAt(time);
+            DrawShadow(context, camera, die, pose);
+            _order.Add((die, pose, camera.DepthOf(pose.Position)));
+        }
+
+        // Дальние кубики рисуются первыми и закрываются ближними.
+        _order.Sort(static (left, right) => right.Depth.CompareTo(left.Depth));
+
+        foreach (var (die, pose, _) in _order)
+        {
+            if (die.Solid.IsBall)
+            {
+                DrawBall(context, camera, die, pose, focus);
+            }
+            else
+            {
+                DrawSolid(context, camera, die, pose, focus);
+            }
+        }
+
+        if (thrown.Hidden > 0)
+        {
+            DrawHidden(context, size, thrown.Hidden);
         }
     }
 
@@ -266,24 +209,31 @@ public sealed class DiceTray : Control
     {
         base.OnPropertyChanged(change);
 
-        if (change.Property == CastsProperty)
+        if (change.Property == ThrowProperty)
         {
-            Throw(change.GetNewValue<IReadOnlyList<DieCast>?>());
-            return;
-        }
+            _timer.Stop();
+            _clock.Reset();
 
-        if (change.Property == DieColorProperty || change.Property == CustomColorProperty)
+            if (Throw is not null && IsAnimated)
+            {
+                _clock.Start();
+                _timer.Start();
+            }
+
+            InvalidateVisual();
+        }
+        else if (change.Property == DieColorProperty || change.Property == CustomColorProperty)
         {
             // Цвет чисел подбирается по цвету кубика, поэтому надписи готовятся заново.
             _shades = null;
+            _edges = null;
+            _ball = null;
             _result = null;
             _resultOutline = null;
             _labels.Clear();
             InvalidateVisual();
-            return;
         }
-
-        if (change.Property == TextElement.FontFamilyProperty)
+        else if (change.Property == TextElement.FontFamilyProperty)
         {
             _labels.Clear();
             _outlines.Clear();
@@ -301,38 +251,9 @@ public sealed class DiceTray : Control
         base.OnDetachedFromVisualTree(e);
     }
 
-    /// <summary>
-    /// Начинает новый бросок.
-    /// </summary>
-    /// <param name="casts">Выпавшие кубики.</param>
-    private void Throw(IReadOnlyList<DieCast>? casts)
-    {
-        _timer.Stop();
-        _clock.Reset();
-        _dice.Clear();
-
-        if (casts is not null)
-        {
-            for (var index = 0; index < casts.Count; index++)
-            {
-                _dice.Add(FlyingDie.Create(casts[index], index));
-            }
-        }
-
-        _duration = DurationOf(_dice.Count);
-
-        if (_dice.Count > 0 && IsAnimated)
-        {
-            _clock.Start();
-            _timer.Start();
-        }
-
-        InvalidateVisual();
-    }
-
     private void OnFrame(object? sender, EventArgs e)
     {
-        if (_clock.Elapsed >= _duration)
+        if (Throw is not { } thrown || _clock.Elapsed >= thrown.Duration)
         {
             _timer.Stop();
             _clock.Stop();
@@ -341,237 +262,406 @@ public sealed class DiceTray : Control
         InvalidateVisual();
     }
 
-    /// <summary>
-    /// Рисует один кубик.
-    /// </summary>
-    /// <param name="context">Контекст отрисовки.</param>
-    /// <param name="die">Летящий кубик.</param>
-    /// <param name="cell">Центр ячейки, в которой лежит кубик.</param>
-    /// <param name="radius">Радиус кубика на экране.</param>
-    /// <param name="elapsed">Время с начала броска.</param>
-    private void Draw(DrawingContext context, FlyingDie die, Point cell, double radius, TimeSpan elapsed)
+    private static Camera WholeTable(DiceThrow thrown, Size size)
     {
-        var time = (elapsed - die.Delay).TotalSeconds;
-        var height = die.HeightAt(time);
-        var orientation = die.OrientationAt(time);
-        var flight = Math.Clamp(1 - (time / TumbleDuration.TotalSeconds), 0, 1);
-        var landed = FlyingDie.HasLanded(time);
+        var (width, depth) = (thrown.HalfWidth, thrown.HalfDepth);
 
-        var center = new Point(
-            cell.X + (die.Drift * radius * flight),
-            cell.Y - (height * radius));
+        return Camera.Fit(
+            size,
+            Vector3.Zero,
+            [new(-width, 0, -depth), new(width, 0, -depth), new(-width, 0, depth), new(width, 0, depth)],
+            0);
+    }
 
-        DrawShadow(context, cell, radius, height);
+    private static Camera Closeup(DiceThrow thrown, Size size)
+    {
+        const float Margin = 1.12f;
+        var points = new List<Vector3>(thrown.Dice.Count * 4);
+        var (low, high) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
 
-        _visible.Clear();
-
-        for (var index = 0; index < die.Mesh.Faces.Count; index++)
+        foreach (var die in thrown.Dice)
         {
-            var face = die.Mesh.Faces[index];
-            var normal = Vector3.Transform(face.Normal, orientation);
+            var center = die.PoseAt(double.MaxValue).Position;
+            var radius = die.Solid.Material.Size * Margin;
 
-            // Грань, отвёрнутая от зрителя, закрыта самим телом кубика.
-            if (normal.Z > 0)
+            points.Add(center + new Vector3(radius, 0, 0));
+            points.Add(center - new Vector3(radius, 0, 0));
+            points.Add(center + (CameraUp * radius));
+            points.Add(center - (CameraUp * radius));
+            low = Vector3.Min(low, center);
+            high = Vector3.Max(high, center);
+        }
+
+        return Camera.Fit(size, (low + high) / 2, points, LargestDie);
+    }
+
+    /// <summary>Рисует тень: очертание кубика, спроецированное светом на стол.</summary>
+    private void DrawShadow(DrawingContext context, Camera camera, ThrownDie die, DiePose pose)
+    {
+        const double GroundOpacity = 0.42;
+        const float Fading = 0.35f;
+        const int Segments = 20;
+
+        var size = die.Solid.Material.Size;
+        _outline.Clear();
+
+        if (die.Solid.IsBall)
+        {
+            for (var index = 0; index < Segments; index++)
             {
-                _visible.Add(new VisibleFace(
-                    index,
-                    Vector3.Transform(face.Center, orientation).Z,
-                    normal));
+                var (sine, cosine) = MathF.SinCos(MathF.Tau * index / Segments);
+                _outline.Add(camera.Project(Ground(pose.Position) + new Vector3(cosine * size * 1.05f, 0, sine * size)));
+            }
+        }
+        else
+        {
+            foreach (var vertex in die.Solid.Vertices)
+            {
+                _outline.Add(camera.Project(Ground(pose.Position + Vector3.Transform(vertex * size, pose.Rotation))));
             }
         }
 
-        // Дальние грани рисуются первыми и закрываются ближними.
-        _visible.Sort(static (left, right) => left.Depth.CompareTo(right.Depth));
-
-        foreach (var visible in _visible)
+        using (context.PushOpacity(GroundOpacity / (1 + (Math.Max(0, pose.Position.Y - size) * Fading))))
         {
-            DrawFace(context, die, visible, orientation, center, radius, landed);
+            context.DrawGeometry(ShadowBrush, null, new PolylineGeometry(Hull(_outline), true));
+        }
+    }
+
+    private static Vector3 Ground(Vector3 point) =>
+        point - (LightDirection * (Math.Max(point.Y, 0) / LightDirection.Y));
+
+    /// <summary>Возвращает выпуклое очертание точек.</summary>
+    private static List<Point> Hull(List<Point> points)
+    {
+        points.Sort(static (left, right) =>
+            left.X != right.X ? left.X.CompareTo(right.X) : left.Y.CompareTo(right.Y));
+
+        var hull = new List<Point>(points.Count);
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var start = hull.Count;
+
+            foreach (var point in points)
+            {
+                while (hull.Count >= start + 2 && Cross(hull[^2], hull[^1], point) <= 0)
+                {
+                    hull.RemoveAt(hull.Count - 1);
+                }
+
+                hull.Add(point);
+            }
+
+            hull.RemoveAt(hull.Count - 1);
+            points.Reverse();
+        }
+
+        return hull;
+
+        static double Cross(Point origin, Point a, Point b) =>
+            ((a.X - origin.X) * (b.Y - origin.Y)) - ((a.Y - origin.Y) * (b.X - origin.X));
+    }
+
+    private void DrawSolid(DrawingContext context, Camera camera, ThrownDie die, DiePose pose, float focus)
+    {
+        var solid = die.Solid;
+        var size = solid.Material.Size;
+        var faces = solid.Mesh.Faces;
+        var visible = 0L;
+
+        // Когда кубик лёг, остальные числа бледнеют и выпавшее видно сразу.
+        var others = 1 - (0.6 * focus);
+
+        for (var index = 0; index < faces.Count; index++)
+        {
+            var normal = Vector3.Transform(faces[index].Normal, pose.Rotation);
+            var center = pose.Position + Vector3.Transform(faces[index].Center * size, pose.Rotation);
+            var sight = Vector3.Normalize(camera.Position - center);
+
+            // Тело выпуклое: видимые грани друг друга не закрывают.
+            if (Vector3.Dot(normal, sight) <= 0)
+            {
+                continue;
+            }
+
+            visible |= 1L << index;
+
+            var shape = new Point[faces[index].Vertices.Count];
+
+            for (var corner = 0; corner < shape.Length; corner++)
+            {
+                shape[corner] = camera.Project(
+                    pose.Position + Vector3.Transform(faces[index].Vertices[corner] * size, pose.Rotation));
+            }
+
+            var shade = ShadeOf(normal, sight);
+            context.DrawGeometry(Shades[shade], Edges[shade], new PolylineGeometry(shape, true));
+        }
+
+        foreach (var spot in solid.Spots)
+        {
+            var isResult = spot.ValueFace == die.ResultFace;
+
+            if ((visible & (1L << spot.Face)) != 0)
+            {
+                DrawLabel(
+                    context,
+                    camera,
+                    pose,
+                    die.TextOf(die.ValueOf(spot.ValueFace)),
+                    spot.Position * size,
+                    faces[spot.Face].Normal,
+                    die.UpOf(spot),
+                    spot.Height * size * (isResult ? 1 + (0.18f * focus) : 1),
+                    isResult ? focus : 0,
+                    isResult ? 1 : others);
+            }
         }
     }
 
     /// <summary>
-    /// Рисует тень кубика на поверхности.
+    /// Рисует шар: гладкое тело с бликом и мелкие числа. Когда шар остановился,
+    /// выпавшее число вырастает, а соседние уступают ему место.
     /// </summary>
-    /// <param name="context">Контекст отрисовки.</param>
-    /// <param name="cell">Центр ячейки.</param>
-    /// <param name="radius">Радиус кубика на экране.</param>
-    /// <param name="height">Высота кубика над поверхностью в его радиусах.</param>
-    private void DrawShadow(DrawingContext context, Point cell, double radius, double height)
+    private void DrawBall(DrawingContext context, Camera camera, ThrownDie die, DiePose pose, float focus)
     {
-        const double GroundOpacity = 0.35;
-        const double Fading = 0.8;
-        const double Spreading = 0.25;
-        const double Flatness = 0.28;
+        const float SmallHeight = 0.17f;
+        const float ResultHeight = 0.62f;
+        const float Crowded = 0.55f;
 
-        // Чем выше кубик, тем тень бледнее и шире. Без этого падение читается
-        // как движение по плоскости, а не сверху вниз.
-        var fade = 1 / (1 + (height * Fading));
-        var size = radius * (0.95 + (height * Spreading));
+        var solid = die.Solid;
+        var size = solid.Material.Size;
+        var radius = size * camera.ScaleAt(pose.Position);
+        var faces = solid.Mesh.Faces;
+        var result = faces[die.ResultFace].Normal;
 
-        _shadow ??= new ImmutableSolidColorBrush(Colors.Black);
+        context.DrawEllipse(BallBrush, Edges[ShadeCount / 2], camera.Project(pose.Position), radius, radius);
 
-        using (context.PushOpacity(GroundOpacity * fade))
+        for (var index = 0; index < faces.Count; index++)
         {
-            context.DrawEllipse(
-                _shadow,
-                null,
-                new Point(cell.X, cell.Y + (radius * 1.05)),
-                size,
-                size * Flatness);
-        }
-    }
+            var isResult = index == die.ResultFace;
 
-    /// <summary>
-    /// Рисует одну грань вместе с её числом.
-    /// </summary>
-    /// <param name="context">Контекст отрисовки.</param>
-    /// <param name="die">Летящий кубик.</param>
-    /// <param name="visible">Видимая грань.</param>
-    /// <param name="orientation">Поворот кубика.</param>
-    /// <param name="center">Центр кубика на экране.</param>
-    /// <param name="radius">Радиус кубика на экране.</param>
-    /// <param name="landed">Кубик уже улёгся.</param>
-    private void DrawFace(
-        DrawingContext context,
-        FlyingDie die,
-        VisibleFace visible,
-        Quaternion orientation,
-        Point center,
-        double radius,
-        bool landed)
-    {
-        var face = die.Mesh.Faces[visible.Index];
+            if (die.ValueOf(index) == 0)
+            {
+                continue;
+            }
 
-        _polygon.Clear();
+            var normal = faces[index].Normal;
+            var isNear = !isResult && Vector3.Dot(normal, result) > Crowded;
 
-        foreach (var vertex in face.Vertices)
-        {
-            _polygon.Add(Project(Vector3.Transform(vertex, orientation), center, radius));
-        }
+            // Верх выпавшего числа — от зрителя, у остальных — к полюсу шара.
+            var up = isResult
+                ? Vector3.Transform(-Vector3.UnitZ, Quaternion.Conjugate(die.PoseAt(double.MaxValue).Rotation))
+                : MathF.Abs(normal.Y) < 0.95f ? Vector3.UnitY : Vector3.UnitX;
 
-        var light = Math.Clamp(Vector3.Dot(visible.Normal, LightDirection), 0, 1);
+            up = Vector3.Normalize(up - (normal * Vector3.Dot(up, normal)));
 
-        context.DrawGeometry(
-            Shade(AmbientLight + ((1 - AmbientLight) * light)),
-            Edge,
-            new PolylineGeometry(_polygon, true));
-
-        if (die.LabelOf(visible.Index) is { } label)
-        {
-            // Выпавшее число выделяется только после того, как кубик улёгся:
-            // до этого выделять нечего — кубик ещё катится.
             DrawLabel(
                 context,
-                label,
-                face,
-                visible.Normal,
-                orientation,
-                center,
-                radius,
-                landed && die.IsResult(visible.Index));
+                camera,
+                pose,
+                die.TextOf(die.ValueOf(index)),
+                normal * size,
+                normal,
+                up,
+                size * (isResult ? SmallHeight + ((ResultHeight - SmallHeight) * focus) : SmallHeight),
+                isResult ? focus : 0,
+                isNear ? 1 - focus : 1);
         }
     }
 
-    /// <summary>
-    /// Пишет число на грани.
-    /// </summary>
-    /// <param name="context">Контекст отрисовки.</param>
-    /// <param name="label">Число грани.</param>
-    /// <param name="face">Грань тела.</param>
-    /// <param name="normal">Повёрнутая нормаль грани.</param>
-    /// <param name="orientation">Поворот кубика.</param>
-    /// <param name="center">Центр кубика на экране.</param>
-    /// <param name="radius">Радиус кубика на экране.</param>
-    /// <param name="isResult">Это выпавшее число улёгшегося кубика.</param>
+    /// <summary>Пишет число прямо на грани: оно наклоняется и сжимается вместе с ней.</summary>
     private void DrawLabel(
         DrawingContext context,
+        Camera camera,
+        DiePose pose,
         string label,
-        DieFace face,
+        Vector3 place,
         Vector3 normal,
-        Quaternion orientation,
-        Point center,
-        double radius,
-        bool isResult)
+        Vector3 up,
+        float height,
+        float highlight,
+        double opacity)
     {
-        if (normal.Z <= LabelVisibility)
-        {
-            return;
-        }
+        const double Grazing = 0.12;
+        const double Clear = 0.35;
+        const double Widest = 1.75;
 
-        // Число проступает тем ярче, чем прямее грань смотрит на зрителя: так
-        // на кубике читается одно число, а не путаница из трёх соседних.
-        var visibility = Math.Clamp(
-            (normal.Z - LabelVisibility) / (LabelFullVisibility - LabelVisibility),
-            0,
-            1);
+        var center = pose.Position + Vector3.Transform(place, pose.Rotation);
+        var facing = Vector3.Dot(
+            Vector3.Transform(normal, pose.Rotation),
+            Vector3.Normalize(camera.Position - center));
 
-        // Размер числа берётся от размера самой грани, поэтому он верен и для
-        // крупной грани куба, и для мелкой грани икосаэдра.
-        var extent = face.Vertices.Average(vertex => Vector3.Distance(vertex, face.Center));
-        var scale = extent * radius * normal.Z * LabelScale / LabelBaseSize;
+        opacity *= Math.Clamp((facing - Grazing) / (Clear - Grazing), 0, 1);
 
-        if (isResult)
-        {
-            scale *= ResultScale;
-        }
+        // На большой горсти грани мельче букв, но выпавшее число обязано читаться.
+        height = Math.Max(height, SmallestResult * highlight / camera.ScaleAt(center));
 
-        if (scale <= 0)
+        if (opacity <= 0 || height * camera.ScaleAt(center) < SmallestLabel)
         {
             return;
         }
 
         var text = Text(label);
-        var position = Project(Vector3.Transform(face.Center, orientation), center, radius);
+        var unit = height / (LabelBaseSize * DigitHeight);
+
+        // Длинное число сужается, чтобы не выйти за край грани.
+        unit *= Math.Min(1, height * Widest / (text.Width * unit));
+
+        var worldUp = Vector3.Transform(up, pose.Rotation);
+        var worldRight = Vector3.Transform(Vector3.Cross(up, normal), pose.Rotation);
+        var middle = camera.Project(center);
+        var right = (camera.Project(center + (worldRight * height)) - middle) / height * unit;
+        var down = (camera.Project(center - (worldUp * height)) - middle) / height * unit;
 
         using (context.PushTransform(
             Matrix.CreateTranslation(-text.Width / 2, -text.Height / 2)
-            * Matrix.CreateScale(scale, scale)
-            * Matrix.CreateTranslation(position.X, position.Y)))
-        using (context.PushOpacity(visibility))
+            * new Matrix(right.X, right.Y, down.X, down.Y, middle.X, middle.Y)))
+        using (context.PushOpacity(opacity))
         {
-            if (isResult)
-            {
-                // Выпавшее число залито тёплым цветом и обведено: заливка
-                // отличает его от соседних чисел, обводка отделяет от грани
-                // любого цвета — даже если кубик сам тёплый и жёлтый.
-                context.DrawGeometry(ResultBrush, ResultPen, Outline(label));
-            }
-            else
+            if (highlight < 1)
             {
                 context.DrawText(text, default);
             }
+
+            if (highlight > 0)
+            {
+                // Выпавшее число проступает другим цветом и обводится, поэтому
+                // заметно на кубике любого цвета.
+                using (context.PushOpacity(highlight))
+                {
+                    context.DrawGeometry(ResultBrush, ResultPen, Outline(label));
+                }
+            }
+        }
+    }
+
+    private void DrawHidden(DrawingContext context, Size size, int count)
+    {
+        const double TextSize = 13;
+        const double Margin = 8;
+
+        var text = new FormattedText(
+            $"и ещё {count}",
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            new Typeface(TextElement.GetFontFamily(this)),
+            TextSize,
+            Brushes.White);
+
+        var place = new Point(size.Width - text.Width - (Margin * 2), size.Height - text.Height - Margin);
+
+        using (context.PushOpacity(0.7))
+        {
+            context.DrawRectangle(
+                ShadowBrush,
+                null,
+                new RoundedRect(new Rect(place, new Size(text.Width, text.Height)).Inflate(new Thickness(6, 2)), 6));
+        }
+
+        context.DrawText(text, place);
+    }
+
+    private static int ShadeOf(Vector3 normal, Vector3 sight)
+    {
+        const double Gloss = 0.5;
+        const double Sharpness = 14;
+
+        var light = Math.Max(0, Vector3.Dot(normal, LightDirection));
+        var shine = Math.Max(0, Vector3.Dot(normal, Vector3.Normalize(LightDirection + sight)));
+        var total = AmbientLight + ((1 - AmbientLight) * 0.75 * light) + (Gloss * Math.Pow(shine, Sharpness));
+
+        return Math.Clamp((int)(total * ShadeCount), 0, ShadeCount - 1);
+    }
+
+    private ImmutableSolidColorBrush[] Shades => _shades ??=
+        [.. Enumerable.Range(0, ShadeCount).Select(index => new ImmutableSolidColorBrush(Tint((index + 0.5) / ShadeCount)))];
+
+    /// <summary>Рёбра светлее своей грани: так выглядит скруглённая кромка.</summary>
+    private IPen[] Edges
+    {
+        get
+        {
+            const double Lift = 0.3;
+            const double Thickness = 1.3;
+
+            return _edges ??=
+            [
+                .. Enumerable.Range(0, ShadeCount).Select(index => new ImmutablePen(
+                    new ImmutableSolidColorBrush(Tint(Math.Min(1.25, ((index + 0.5) / ShadeCount) + Lift))),
+                    Thickness,
+                    lineJoin: PenLineJoin.Round)),
+            ];
+        }
+    }
+
+    private IBrush BallBrush
+    {
+        get
+        {
+            var shine = new RelativePoint(0.38, 0.32, RelativeUnit.Relative);
+
+            return _ball ??= new ImmutableRadialGradientBrush(
+                [
+                    new ImmutableGradientStop(0, Tint(1.35)),
+                    new ImmutableGradientStop(0.35, Tint(0.9)),
+                    new ImmutableGradientStop(0.8, Tint(0.4)),
+                    new ImmutableGradientStop(1, Tint(0.05)),
+                ],
+                center: shine,
+                gradientOrigin: shine,
+                radiusX: new RelativeScalar(0.75, RelativeUnit.Relative),
+                radiusY: new RelativeScalar(0.75, RelativeUnit.Relative));
         }
     }
 
     /// <summary>
-    /// Возвращает контур числа, пригодный для заливки и обводки.
-    ///
-    /// Контуры готовятся один раз: за бросок их требуется не больше одного
-    /// на кубик, но перерисовываются они каждый кадр.
+    /// Возвращает цвет кубика при заданной освещённости: в тени он темнеет,
+    /// на свету светлеет к белому, иначе в тёмной теме тело слилось бы с фоном.
     /// </summary>
-    /// <param name="label">Число грани.</param>
-    /// <returns>Контур числа.</returns>
-    private Geometry Outline(string label)
+    private Color Tint(double light)
     {
-        if (_outlines.TryGetValue(label, out var existing))
-        {
-            return existing;
-        }
+        var color = Paint;
 
-        var created = Text(label).BuildGeometry(default) ?? new PolylineGeometry();
-
-        _outlines[label] = created;
-        return created;
+        return Color.FromArgb(color.A, Blend(color.R, light), Blend(color.G, light), Blend(color.B, light));
     }
 
-    /// <summary>Кисть выпавшего числа.</summary>
-    private ImmutableSolidColorBrush ResultBrush =>
-        _result ??= new ImmutableSolidColorBrush(HighlightColor(CustomColor ?? DieColor));
+    private static byte Blend(byte channel, double light)
+    {
+        var shadow = channel * ShadowFactor;
+        var highlight = channel + ((byte.MaxValue - channel) * HighlightMix);
 
-    /// <summary>Перо, которым обводится выпавшее число.</summary>
-    private IPen ResultPen => _resultOutline ??= new ImmutablePen(
-        new ImmutableSolidColorBrush(ContrastColor(CustomColor ?? DieColor)),
-        ResultOutline);
+        return (byte)Math.Clamp(shadow + ((highlight - shadow) * light), 0, byte.MaxValue);
+    }
+
+    private Geometry Outline(string label)
+    {
+        if (!_outlines.TryGetValue(label, out var outline))
+        {
+            outline = Text(label).BuildGeometry(default) ?? new PolylineGeometry();
+            _outlines[label] = outline;
+        }
+
+        return outline;
+    }
+
+    private FormattedText Text(string label)
+    {
+        if (!_labels.TryGetValue(label, out var text))
+        {
+            text = new FormattedText(
+                label,
+                CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight,
+                new Typeface(TextElement.GetFontFamily(this), FontStyle.Normal, FontWeight.SemiBold),
+                LabelBaseSize,
+                new ImmutableSolidColorBrush(ContrastColor(Paint)));
+
+            _labels[label] = text;
+        }
+
+        return text;
+    }
 
     /// <summary>
     /// Подбирает цвет выпавшего числа.
@@ -587,7 +677,7 @@ public sealed class DiceTray : Control
     {
         const double HalfCircle = 180;
         const double FullCircle = 360;
-        const double DarkResult = 0.30;
+        const double DarkResult = 0.36;
         const double LightResult = 0.62;
 
         var source = color.ToHsl();
@@ -602,96 +692,6 @@ public sealed class DiceTray : Control
             (source.H + HalfCircle) % FullCircle,
             ResultSaturation,
             IsLight(color) ? DarkResult : LightResult).ToRgb();
-    }
-
-    /// <summary>
-    /// Переводит точку тела в точку экрана.
-    /// </summary>
-    /// <param name="point">Точка тела после поворота.</param>
-    /// <param name="center">Центр кубика на экране.</param>
-    /// <param name="radius">Радиус кубика на экране.</param>
-    /// <returns>Точка экрана.</returns>
-    private static Point Project(Vector3 point, Point center, double radius)
-    {
-        // Ближняя часть кубика крупнее дальней: без перспективы тело выглядит
-        // плоской развёрткой, а не предметом.
-        var depth = CameraDistance / (CameraDistance - point.Z);
-
-        return new Point(
-            center.X + (point.X * radius * depth),
-            center.Y - (point.Y * radius * depth));
-    }
-
-    /// <summary>
-    /// Возвращает кисть грани с заданной освещённостью.
-    /// </summary>
-    /// <param name="light">Освещённость от нуля до единицы.</param>
-    /// <returns>Кисть грани.</returns>
-    private ImmutableSolidColorBrush Shade(double light)
-    {
-        if (_shades is null)
-        {
-            var color = CustomColor ?? DieColor;
-            _shades = new ImmutableSolidColorBrush[ShadeCount];
-
-            for (var index = 0; index < ShadeCount; index++)
-            {
-                var factor = (index + 0.5) / ShadeCount;
-
-                _shades[index] = new ImmutableSolidColorBrush(Color.FromArgb(
-                    color.A,
-                    Blend(color.R, factor),
-                    Blend(color.G, factor),
-                    Blend(color.B, factor)));
-            }
-        }
-
-        return _shades[Math.Clamp((int)(light * ShadeCount), 0, ShadeCount - 1)];
-    }
-
-    /// <summary>
-    /// Смешивает канал цвета с тенью и бликом.
-    ///
-    /// Освещение не просто затемняет цвет: неосвещённая грань темнеет, освещённая
-    /// светлеет к белому. Иначе тело в тёмной теме сливается с фоном и выглядит
-    /// не кубиком, а дырой.
-    /// </summary>
-    /// <param name="channel">Значение канала цвета кубика.</param>
-    /// <param name="light">Освещённость от нуля до единицы.</param>
-    /// <returns>Значение канала освещённой грани.</returns>
-    private static byte Blend(byte channel, double light)
-    {
-        var shadow = channel * ShadowFactor;
-        var highlight = channel + ((byte.MaxValue - channel) * HighlightMix);
-
-        return (byte)(shadow + ((highlight - shadow) * light));
-    }
-
-    /// <summary>
-    /// Возвращает подготовленную надпись числа.
-    ///
-    /// Надписи готовятся один раз: за кадр их рисуется десяток, и заново размечать
-    /// текст для каждого кадра было бы расточительно.
-    /// </summary>
-    /// <param name="label">Число грани.</param>
-    /// <returns>Подготовленная надпись.</returns>
-    private FormattedText Text(string label)
-    {
-        if (_labels.TryGetValue(label, out var existing))
-        {
-            return existing;
-        }
-
-        var created = new FormattedText(
-            label,
-            CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
-            new Typeface(TextElement.GetFontFamily(this), FontStyle.Normal, FontWeight.SemiBold),
-            LabelBaseSize,
-            new ImmutableSolidColorBrush(ContrastColor(CustomColor ?? DieColor)));
-
-        _labels[label] = created;
-        return created;
     }
 
     /// <summary>
@@ -724,235 +724,58 @@ public sealed class DiceTray : Control
         return (color.R * RedWeight) + (color.G * GreenWeight) + (color.B * BlueWeight) > LightThreshold;
     }
 
-    /// <summary>
-    /// Грань, обращённая к зрителю.
-    /// </summary>
-    /// <param name="Index">Номер грани в теле кубика.</param>
-    /// <param name="Depth">Глубина центра грани: чем больше, тем ближе к зрителю.</param>
-    /// <param name="Normal">Повёрнутая нормаль грани.</param>
-    private readonly record struct VisibleFace(int Index, float Depth, Vector3 Normal);
-
-    /// <summary>
-    /// Кубик в полёте: собственное тело, начальный поворот и способ приземления.
-    /// </summary>
-    private sealed class FlyingDie
+    /// <summary>Камера над столом.</summary>
+    /// <param name="Target">Точка, на которую она смотрит.</param>
+    /// <param name="Distance">Расстояние до этой точки.</param>
+    /// <param name="Focal">Увеличение.</param>
+    /// <param name="Middle">Середина изображения.</param>
+    private readonly record struct Camera(Vector3 Target, float Distance, float Focal, Point Middle)
     {
-        private readonly Quaternion _start;
-        private readonly Quaternion _landing;
-        private readonly Vector3 _axis;
-        private readonly float _spin;
-        private readonly string?[] _labels;
-        private readonly int _face;
-        private readonly double _bounces;
-        private readonly double _drop;
+        /// <summary>Место камеры.</summary>
+        public Vector3 Position => Target - (Forward * Distance);
 
-        private FlyingDie(DieMesh mesh, DieCast cast, int index)
+        /// <summary>Ставит камеру как можно ближе, но так, чтобы все точки были видны.</summary>
+        public static Camera Fit(Size size, Vector3 target, IReadOnlyList<Vector3> points, float largest)
         {
-            Mesh = mesh;
-            Delay = CascadeDelay * Math.Min(index, MaximumCascade);
-            Drift = (Random.Shared.NextDouble() - 0.5) * DriftRange;
+            const float Zoom = 2.6f;
+            var focal = (float)size.Height * Zoom;
+            var distance = largest > 0 ? Zoom / largest : 0;
 
-            // Высота и число подскоков у каждого кубика свои: горсть одинаково
-            // прыгающих костей выглядит нарисованной, а не брошенной.
-            _bounces = BounceCount * (0.85 + (Random.Shared.NextDouble() * 0.4));
-            _drop = DropHeight * (0.85 + (Random.Shared.NextDouble() * 0.3));
-
-            var found = mesh.FindFaceIndex(cast.Value);
-
-            // У шара граней меньше, чем значений у кубика с большим числом сторон.
-            // Выпавшее число тогда пишется на той грани, что окажется перед зрителем.
-            _face = found == DieMesh.NoFace ? 0 : found;
-
-            _labels = new string?[mesh.Faces.Count];
-
-            for (var position = 0; position < _labels.Length; position++)
+            foreach (var point in points)
             {
-                _labels[position] = mesh.Faces[position].HasValue
-                    ? mesh.Faces[position].Value.ToString(CultureInfo.CurrentCulture)
-                    : null;
+                var offset = point - target;
+                var needed = MathF.Max(
+                    MathF.Abs(offset.X) * focal / (float)(size.Width / 2),
+                    MathF.Abs(Vector3.Dot(offset, CameraUp)) * focal / (float)(size.Height / 2));
+
+                distance = MathF.Max(distance, needed - Vector3.Dot(offset, Forward));
             }
 
-            _labels[_face] = cast.Value.ToString(CultureInfo.CurrentCulture);
-
-            _start = RandomOrientation();
-            _axis = RandomAxis();
-            _spin = SpinSpeed * (float)(0.75 + Random.Shared.NextDouble());
-
-            // Приземление доворачивает выпавшую грань к зрителю. Небольшой случайный
-            // поворот вокруг взгляда не даёт броскам выглядеть одинаково; числа при
-            // этом остаются прямыми, потому что пишутся поверх грани.
-            var roll = (float)((Random.Shared.NextDouble() - 0.5) * MathF.PI / 4);
-            var lean = (float)(Random.Shared.NextDouble() * MathF.Tau);
-
-            _landing = Quaternion.CreateFromAxisAngle(
-                    new Vector3(MathF.Cos(lean), MathF.Sin(lean), 0),
-                    LandingTilt)
-                * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, roll)
-                * AlignTo(mesh.Faces[_face].Normal, Vector3.UnitZ);
+            return new Camera(target, distance, focal, new Point(size.Width / 2, size.Height / 2));
         }
 
-        /// <summary>Тело кубика.</summary>
-        public DieMesh Mesh { get; }
-
-        /// <summary>Задержка перед началом полёта.</summary>
-        public TimeSpan Delay { get; }
-
-        /// <summary>Смещение вбок в начале падения, в радиусах кубика.</summary>
-        public double Drift { get; }
-
-        /// <summary>
-        /// Готовит кубик к полёту.
-        /// </summary>
-        /// <param name="cast">Выпавший кубик.</param>
-        /// <param name="index">Номер кубика в броске.</param>
-        /// <returns>Кубик в полёте.</returns>
-        public static FlyingDie Create(DieCast cast, int index) =>
-            new(DieMesh.Create(Math.Max(cast.Sides, DieMesh.MinimumSides)), cast, index);
-
-        /// <summary>
-        /// Возвращает число, написанное на грани.
-        /// </summary>
-        /// <param name="face">Номер грани.</param>
-        /// <returns>Число либо <see langword="null"/> для грани без числа.</returns>
-        public string? LabelOf(int face) => _labels[face];
-
-        /// <summary>
-        /// Проверяет, что на этой грани написано выпавшее число.
-        /// </summary>
-        /// <param name="face">Номер грани.</param>
-        /// <returns><see langword="true"/> для грани, которой кубик лёг к зрителю.</returns>
-        public bool IsResult(int face) => face == _face;
-
-        /// <summary>
-        /// Проверяет, что кубик закончил движение.
-        /// </summary>
-        /// <param name="time">Время с начала полёта в секундах.</param>
-        /// <returns><see langword="true"/>, если кубик улёгся.</returns>
-        public static bool HasLanded(double time) =>
-            time >= TumbleDuration.TotalSeconds + SettleDuration.TotalSeconds;
-
-        /// <summary>
-        /// Возвращает высоту кубика над поверхностью.
-        /// </summary>
-        /// <param name="time">Время с начала полёта в секундах.</param>
-        /// <returns>Высота в радиусах кубика.</returns>
-        public double HeightAt(double time)
+        /// <summary>Возвращает промежуточное положение камеры.</summary>
+        public static Camera Between(Camera from, Camera to, float part) => to with
         {
-            if (time <= 0)
-            {
-                return _drop;
-            }
+            Target = Vector3.Lerp(from.Target, to.Target, part),
+            Distance = from.Distance + ((to.Distance - from.Distance) * part),
+        };
 
-            var tumble = TumbleDuration.TotalSeconds;
+        /// <summary>Возвращает удаление точки от камеры.</summary>
+        public float DepthOf(Vector3 point) => Math.Max(0.1f, Distance + Vector3.Dot(point - Target, Forward));
 
-            if (time >= tumble)
-            {
-                return 0;
-            }
+        /// <summary>Возвращает число точек экрана в единице длины.</summary>
+        public float ScaleAt(Vector3 point) => Focal / DepthOf(point);
 
-            var phase = time / tumble;
-
-            // Модуль косинуса даёт касание поверхности, степень — затухание:
-            // кубик отскакивает всё ниже и наконец останавливается.
-            return _drop
-                * Math.Abs(Math.Cos(phase * Math.PI * _bounces))
-                * Math.Pow(BounceDecay, -phase);
-        }
-
-        /// <summary>
-        /// Возвращает поворот кубика.
-        /// </summary>
-        /// <param name="time">Время с начала полёта в секундах.</param>
-        /// <returns>Поворот кубика.</returns>
-        public Quaternion OrientationAt(double time)
+        /// <summary>Переводит точку пространства в точку экрана.</summary>
+        public Point Project(Vector3 point)
         {
-            var tumble = TumbleDuration.TotalSeconds;
-            var settle = SettleDuration.TotalSeconds;
+            var offset = point - Target;
+            var scale = ScaleAt(point);
 
-            if (time <= 0)
-            {
-                return _start;
-            }
-
-            if (time >= tumble + settle)
-            {
-                return _landing;
-            }
-
-            var tumbled = Tumble(Math.Min(time, tumble));
-
-            if (time <= tumble)
-            {
-                return tumbled;
-            }
-
-            // Доворот идёт кратчайшим путём и с замедлением: кубик укладывается
-            // на грань, а не перескакивает в нужное положение.
-            var phase = (time - tumble) / settle;
-
-            return Quaternion.Slerp(tumbled, _landing, (float)(1 - Math.Pow(1 - phase, 3)));
+            return new Point(
+                Middle.X + (offset.X * scale),
+                Middle.Y - (Vector3.Dot(offset, CameraUp) * scale));
         }
-
-        /// <summary>
-        /// Возвращает поворот кубика в фазе кувыркания.
-        /// </summary>
-        /// <param name="time">Время с начала полёта в секундах.</param>
-        /// <returns>Поворот кубика.</returns>
-        private Quaternion Tumble(double time)
-        {
-            // Скорость вращения затухает, поэтому берётся её первообразная:
-            // угол растёт быстро вначале и почти не меняется к концу полёта.
-            var angle = _spin * MathF.Tau * (1 - MathF.Exp(-SpinDecay * (float)time)) / SpinDecay;
-
-            return Quaternion.CreateFromAxisAngle(_axis, angle) * _start;
-        }
-
-        /// <summary>
-        /// Возвращает поворот, направляющий одно направление в другое кратчайшим путём.
-        /// </summary>
-        /// <param name="from">Исходное направление.</param>
-        /// <param name="to">Требуемое направление.</param>
-        /// <returns>Поворот.</returns>
-        private static Quaternion AlignTo(Vector3 from, Vector3 to)
-        {
-            const float Parallel = 0.99999f;
-
-            var source = Vector3.Normalize(from);
-            var target = Vector3.Normalize(to);
-            var projection = Vector3.Dot(source, target);
-
-            if (projection >= Parallel)
-            {
-                return Quaternion.Identity;
-            }
-
-            if (projection <= -Parallel)
-            {
-                // Направления противоположны: осью разворота служит любая
-                // перпендикулярная, поворот — на половину оборота.
-                var perpendicular = Vector3.Cross(source, Vector3.UnitX);
-
-                if (perpendicular.LengthSquared() < float.Epsilon)
-                {
-                    perpendicular = Vector3.Cross(source, Vector3.UnitY);
-                }
-
-                return Quaternion.CreateFromAxisAngle(Vector3.Normalize(perpendicular), MathF.PI);
-            }
-
-            return Quaternion.CreateFromAxisAngle(
-                Vector3.Normalize(Vector3.Cross(source, target)),
-                MathF.Acos(projection));
-        }
-
-        private static Quaternion RandomOrientation() => Quaternion.CreateFromYawPitchRoll(
-            (float)(Random.Shared.NextDouble() * MathF.Tau),
-            (float)(Random.Shared.NextDouble() * MathF.Tau),
-            (float)(Random.Shared.NextDouble() * MathF.Tau));
-
-        private static Vector3 RandomAxis() => Vector3.Normalize(new Vector3(
-            (float)(Random.Shared.NextDouble() - 0.5),
-            (float)(Random.Shared.NextDouble() - 0.5),
-            (float)((Random.Shared.NextDouble() - 0.5) * 0.4)));
     }
 }

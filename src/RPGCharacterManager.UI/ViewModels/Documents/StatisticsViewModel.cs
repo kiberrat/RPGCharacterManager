@@ -6,6 +6,7 @@ using RPGCharacterManager.Core.Abstractions.History;
 using RPGCharacterManager.Core.Abstractions.Presentation;
 using RPGCharacterManager.Core.Abstractions.Statistics;
 using RPGCharacterManager.Shared.Guards;
+using RPGCharacterManager.UI.Services;
 using RPGCharacterManager.UI.Shell;
 
 namespace RPGCharacterManager.UI.ViewModels.Documents;
@@ -19,6 +20,9 @@ namespace RPGCharacterManager.UI.ViewModels.Documents;
 /// </summary>
 public sealed partial class StatisticsViewModel : DocumentViewModelBase
 {
+    private readonly LatestRequest _reading = new();
+    private bool _isFillingCharacters;
+
     private readonly IStatisticsService _statistics;
     private readonly IHistoryService _history;
     private readonly IDialogService _dialogs;
@@ -90,7 +94,14 @@ public sealed partial class StatisticsViewModel : DocumentViewModelBase
         try
         {
             var query = new StatisticsQuery(SelectedCharacter?.Id, SelectedPeriod.Days);
-            var result = await _statistics.GetAsync(query, cancellationToken).ConfigureAwait(true);
+            var result = await _reading
+                .ReadAsync(token => _statistics.GetAsync(query, token), cancellationToken)
+                .ConfigureAwait(true);
+
+            if (result is null)
+            {
+                return;
+            }
 
             if (result.IsFailure)
             {
@@ -102,7 +113,7 @@ public sealed partial class StatisticsViewModel : DocumentViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            IsBusy = _reading.IsRunning;
         }
     }
 
@@ -120,7 +131,9 @@ public sealed partial class StatisticsViewModel : DocumentViewModelBase
 
     private async Task ReloadCharactersAsync(CancellationToken cancellationToken)
     {
-        var result = await _history.GetCharactersAsync(cancellationToken).ConfigureAwait(true);
+        var result = await Task
+            .Run(() => _history.GetCharactersAsync(cancellationToken), cancellationToken)
+            .ConfigureAwait(true);
 
         if (result.IsFailure)
         {
@@ -128,6 +141,9 @@ public sealed partial class StatisticsViewModel : DocumentViewModelBase
         }
 
         var selected = SelectedCharacter?.Id;
+
+        // Замена списка меняет и выбранную строку, но сводку после этого читают и так.
+        _isFillingCharacters = true;
 
         Characters.Clear();
         Characters.Add(CharacterFilterOption.All);
@@ -138,6 +154,7 @@ public sealed partial class StatisticsViewModel : DocumentViewModelBase
         }
 
         SelectedCharacter = Characters.FirstOrDefault(option => option.Id == selected) ?? Characters[0];
+        _isFillingCharacters = false;
     }
 
     private static string Format(int value) => value.ToString("N0", CultureInfo.CurrentCulture);
@@ -156,5 +173,11 @@ public sealed partial class StatisticsViewModel : DocumentViewModelBase
     /// Перечитывает сводку, не дожидаясь завершения: вызывается из обработчиков
     /// изменения отбора, которые не могут быть асинхронными.
     /// </summary>
-    private void Reload() => _ = ReloadAsync(CancellationToken.None);
+    private void Reload()
+    {
+        if (!_isFillingCharacters)
+        {
+            _ = ReloadAsync(CancellationToken.None);
+        }
+    }
 }

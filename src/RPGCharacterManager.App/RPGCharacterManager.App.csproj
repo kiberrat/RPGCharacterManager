@@ -28,7 +28,6 @@
     <ProjectReference Include="..\RPGCharacterManager.Items\RPGCharacterManager.Items.csproj" />
     <ProjectReference Include="..\RPGCharacterManager.Dice\RPGCharacterManager.Dice.csproj" />
     <ProjectReference Include="..\RPGCharacterManager.History\RPGCharacterManager.History.csproj" />
-    <ProjectReference Include="..\RPGCharacterManager.Ai\RPGCharacterManager.Ai.csproj" />
     <ProjectReference Include="..\RPGCharacterManager.Import\RPGCharacterManager.Import.csproj" />
     <ProjectReference Include="..\RPGCharacterManager.Campaigns\RPGCharacterManager.Campaigns.csproj" />
     <ProjectReference Include="..\RPGCharacterManager.Master\RPGCharacterManager.Master.csproj" />

@@ -6,6 +6,7 @@ using RPGCharacterManager.Core.Abstractions.Items;
 using RPGCharacterManager.Core.Abstractions.Presentation;
 using RPGCharacterManager.Shared.Guards;
 using RPGCharacterManager.Shared.Results;
+using RPGCharacterManager.UI.Services;
 
 namespace RPGCharacterManager.UI.ViewModels.Characters;
 
@@ -18,6 +19,7 @@ namespace RPGCharacterManager.UI.ViewModels.Characters;
 /// </summary>
 public sealed partial class InventoryViewModel : ViewModelBase
 {
+    private readonly LatestRequest _reading = new();
     private readonly IInventoryService _inventory;
     private readonly IDialogService _dialogs;
 
@@ -183,7 +185,14 @@ public sealed partial class InventoryViewModel : ViewModelBase
             SelectedSort?.Sort ?? InventorySort.Name,
             IsDescending);
 
-        var result = await _inventory.GetAsync(_characterId, query, cancellationToken).ConfigureAwait(true);
+        var result = await _reading
+            .ReadAsync(token => _inventory.GetAsync(_characterId, query, token), cancellationToken)
+            .ConfigureAwait(true);
+
+        if (result is null)
+        {
+            return;
+        }
 
         if (result.IsFailure)
         {

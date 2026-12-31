@@ -3,7 +3,8 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:RPGCharacterManager.UI.ViewModels.Documents"
-             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="720"
+             xmlns:controls="clr-namespace:RPGCharacterManager.UI.Controls"
+             mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="720"
              x:Class="RPGCharacterManager.UI.Views.Documents.SettingsView"
              x:DataType="vm:SettingsViewModel">
 
@@ -13,34 +14,58 @@
     часть документа оказывается недостижимой.
   -->
   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Spacing="20" MaxWidth="820" HorizontalAlignment="Left"
-                Margin="{DynamicResource AppDocumentPadding}">
-
-      <StackPanel Spacing="4">
-        <TextBlock Text="Настройки" Classes="Заголовок" />
-        <TextBlock Classes="Вторичный"
-                   Text="Изменения применяются и сохраняются немедленно." />
-      </StackPanel>
+    <StackPanel Spacing="16"
+                Margin="20,6,20,20">
 
       <!-- ===================== Оформление ===================== -->
       <Border Classes="Карточка">
         <StackPanel Spacing="14">
           <TextBlock Text="Оформление" Classes="Подзаголовок" />
 
-          <Grid ColumnDefinitions="220,*">
-            <TextBlock Grid.Column="0" Text="Тема оформления" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1"
-                      MinWidth="240"
-                      HorizontalAlignment="Left"
-                      ItemsSource="{Binding ThemeOptions}"
-                      SelectedValue="{Binding Theme}"
-                      SelectedValueBinding="{Binding Value}"
-                      DisplayMemberBinding="{Binding Title}" />
+          <ListBox Classes="Оформления"
+                   AutomationProperties.Name="Тема оформления"
+                   ItemsSource="{Binding ThemeOptions}"
+                   SelectedItem="{Binding SelectedTheme}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ThemeOption">
+                <StackPanel Spacing="6">
+                  <Border Classes="Образец" Background="{Binding Window}">
+                    <Panel>
+                      <controls:DesignBackdrop Design="{Binding Design}" PatternScale="0.2" />
+                      <controls:DesignMotion Design="{Binding Design}" PatternScale="0.2" />
+                      <Border Background="{Binding Surface}"
+                              BorderBrush="{Binding Border}"
+                              BorderThickness="1"
+                              CornerRadius="4"
+                              Padding="8,5"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="Аа" Foreground="{Binding Text}" FontWeight="SemiBold" />
+                          <Border Background="{Binding Accent}" Width="34" Height="12" CornerRadius="3" />
+                        </StackPanel>
+                      </Border>
+                    </Panel>
+                  </Border>
+                  <TextBlock Text="{Binding Title}" TextAlignment="Center" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <Grid ColumnDefinitions="190,*" IsVisible="{Binding !IsStandardDesign}">
+            <TextBlock Grid.Column="0" Text="Живой фон" VerticalAlignment="Center" />
+            <ToggleSwitch Grid.Column="1"
+                          AutomationProperties.Name="Живой фон"
+                          IsChecked="{Binding DesignAnimationEnabled}"
+                          OnContent="Фон движется, пока окно активно"
+                          OffContent="Фон неподвижен" />
           </Grid>
 
-          <Grid ColumnDefinitions="220,*">
+          <Grid ColumnDefinitions="190,*">
             <TextBlock Grid.Column="0" Text="Акцентный цвет" VerticalAlignment="Center" />
             <ComboBox Grid.Column="1"
+                      IsEnabled="{Binding IsStandardDesign}"
                       MinWidth="240"
                       HorizontalAlignment="Left"
                       ItemsSource="{Binding AccentOptions}"
@@ -49,7 +74,11 @@
                       DisplayMemberBinding="{Binding Title}" />
           </Grid>
 
-          <Grid ColumnDefinitions="220,*,80">
+          <TextBlock Classes="Вторичный"
+                     IsVisible="{Binding !IsStandardDesign}"
+                     Text="У дизайна свой акцентный цвет. Выбор цвета действует в темах «Тёмная», «Светлая» и «Как в Windows»." />
+
+          <Grid ColumnDefinitions="190,*,80">
             <TextBlock Grid.Column="0" Text="Размер шрифта" VerticalAlignment="Center" />
             <Slider Grid.Column="1"
                     Minimum="{Binding MinimumFontSize}"
@@ -63,7 +92,7 @@
                        HorizontalAlignment="Right" />
           </Grid>
 
-          <Grid ColumnDefinitions="220,*,80">
+          <Grid ColumnDefinitions="190,*,80">
             <TextBlock Grid.Column="0" Text="Масштаб интерфейса" VerticalAlignment="Center" />
             <Slider Grid.Column="1"
                     Minimum="{Binding MinimumInterfaceScale}"
@@ -84,7 +113,7 @@
         <StackPanel Spacing="14">
           <TextBlock Text="Данные и сохранение" Classes="Подзаголовок" />
 
-          <Grid ColumnDefinitions="220,*">
+          <Grid ColumnDefinitions="190,*">
             <TextBlock Grid.Column="0" Text="Интервал резервных копий, ч" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1"
                            MinWidth="180"
@@ -96,7 +125,7 @@
                            Value="{Binding BackupIntervalHours}" />
           </Grid>
 
-          <Grid ColumnDefinitions="220,*">
+          <Grid ColumnDefinitions="190,*">
             <TextBlock Grid.Column="0" Text="Срок хранения копий, дней" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1"
                            MinWidth="180"
@@ -108,7 +137,7 @@
                            Value="{Binding BackupRetentionDays}" />
           </Grid>
 
-          <Grid ColumnDefinitions="220,*">
+          <Grid ColumnDefinitions="190,*">
             <TextBlock Grid.Column="0" Text="Записей в журнале бросков" VerticalAlignment="Center" />
             <NumericUpDown Grid.Column="1"
                            MinWidth="180"
@@ -120,7 +149,7 @@
                            Value="{Binding DiceHistoryLimit}" />
           </Grid>
 
-          <Grid ColumnDefinitions="220,*">
+          <Grid ColumnDefinitions="190,*">
             <TextBlock Grid.Column="0" Text="Показывать полёт кубика" VerticalAlignment="Center" />
             <ToggleSwitch Grid.Column="1"
                           IsChecked="{Binding DiceAnimationEnabled}"
@@ -130,7 +159,7 @@
         </StackPanel>
       </Border>
 
-      <!-- ===================== Помощник ===================== -->
+      <!-- ===================== Диагностика ===================== -->
       <Border Classes="Карточка">
         <StackPanel Spacing="12">
           <TextBlock Text="Помочь улучшить приложение" Classes="Подзаголовок" />
@@ -149,75 +178,6 @@
           <TextBlock Text="{Binding DiagnosticsStatus}" Classes="Вторичный" TextWrapping="Wrap" />
           <Button Content="Отправить накопленную диагностику сейчас" HorizontalAlignment="Left"
                   Command="{Binding SendDiagnosticsCommand}" />
-        </StackPanel>
-      </Border>
-
-      <Border Classes="Карточка">
-        <StackPanel Spacing="14">
-          <TextBlock Text="Помощник" Classes="Подзаголовок" />
-
-          <TextBlock Classes="Вторичный"
-                     TextWrapping="Wrap"
-                     Text="Помощнику нужен ключ службы языковых моделей. Ключ хранится только в вашем файле настроек и передаётся лишь самой службе. Без ключа приложение работает как обычно — недоступен только раздел «AI»." />
-
-          <Grid ColumnDefinitions="220,*">
-            <TextBlock Grid.Column="0" Text="Служба" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1"
-                      MinWidth="280"
-                      HorizontalAlignment="Left"
-                      ItemsSource="{Binding AiProviderOptions}"
-                      SelectedValue="{Binding AiProvider}"
-                      SelectedValueBinding="{Binding Value}"
-                      DisplayMemberBinding="{Binding Title}" />
-          </Grid>
-
-          <Border Classes="Подсказка">
-            <TextBlock Text="{Binding AiServiceNotice}" Classes="Вторичный" TextWrapping="Wrap" />
-          </Border>
-
-          <Grid ColumnDefinitions="220,*">
-            <TextBlock Grid.Column="0" Text="Ключ доступа" VerticalAlignment="Center" />
-            <StackPanel Grid.Column="1" Spacing="6">
-              <TextBox PasswordChar="•" Text="{Binding AiApiKey}" />
-              <TextBlock Classes="Вторичный"
-                         TextWrapping="Wrap"
-                         Text="{Binding AiKeyPage, StringFormat='Ключ выдаётся на {0}. У каждой службы свой ключ: переключение не стирает уже введённый.'}" />
-            </StackPanel>
-          </Grid>
-
-          <Grid ColumnDefinitions="220,*,10,Auto">
-            <TextBlock Grid.Column="0" Text="Модель" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1"
-                      HorizontalAlignment="Stretch"
-                      ItemsSource="{Binding AiModels}"
-                      SelectedItem="{Binding AiModel}" />
-            <Button Grid.Column="3"
-                    Content="Обновить список"
-                    Command="{Binding RefreshAiModelsCommand}" />
-          </Grid>
-
-          <Grid ColumnDefinitions="220,*">
-            <TextBlock Grid.Column="0" Text="Стиль ответов" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1"
-                      MinWidth="240"
-                      HorizontalAlignment="Left"
-                      ItemsSource="{Binding AiStyleOptions}"
-                      SelectedValue="{Binding AiStyle}"
-                      SelectedValueBinding="{Binding Value}"
-                      DisplayMemberBinding="{Binding Title}" />
-          </Grid>
-
-          <Grid ColumnDefinitions="220,*">
-            <Button Grid.Column="0"
-                    Content="Проверить связь"
-                    HorizontalAlignment="Left"
-                    Command="{Binding CheckAiCommand}" />
-            <TextBlock Grid.Column="1"
-                       Text="{Binding AiCheckText}"
-                       Classes="Вторичный"
-                       VerticalAlignment="Center"
-                       TextWrapping="Wrap" />
-          </Grid>
         </StackPanel>
       </Border>
 
@@ -245,7 +205,7 @@
         <StackPanel Spacing="14">
           <TextBlock Text="Файлы приложения" Classes="Подзаголовок" />
 
-          <Grid ColumnDefinitions="220,*">
+          <Grid ColumnDefinitions="190,*">
             <TextBlock Grid.Column="0" Text="Каталог данных" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Spacing="6">
               <TextBlock Text="{Binding DataDirectory}" Classes="Вторичный" />
@@ -257,7 +217,7 @@
 
           <Border Classes="Разделитель" />
 
-          <Grid ColumnDefinitions="220,*">
+          <Grid ColumnDefinitions="190,*">
             <TextBlock Grid.Column="0" Text="Каталог журналов" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Spacing="6">
               <TextBlock Text="{Binding LogsDirectory}" Classes="Вторичный" />
@@ -269,7 +229,7 @@
 
           <Border Classes="Разделитель" />
 
-          <Grid ColumnDefinitions="220,*">
+          <Grid ColumnDefinitions="190,*">
             <TextBlock Grid.Column="0" Text="Версия" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1"
                        VerticalAlignment="Center"
@@ -277,6 +237,9 @@
           </Grid>
         </StackPanel>
       </Border>
+
+      <!-- ===================== Состояние приложения ===================== -->
+      <ContentControl Content="{Binding About}" HorizontalContentAlignment="Stretch" />
 
       <Button Content="Восстановить значения по умолчанию"
               HorizontalAlignment="Left"

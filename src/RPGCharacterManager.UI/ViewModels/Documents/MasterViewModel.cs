@@ -6,6 +6,7 @@ using RPGCharacterManager.Core.Abstractions.History;
 using RPGCharacterManager.Core.Abstractions.Master;
 using RPGCharacterManager.Core.Abstractions.Presentation;
 using RPGCharacterManager.Shared.Guards;
+using RPGCharacterManager.Shared.Results;
 using RPGCharacterManager.UI.Shell;
 
 namespace RPGCharacterManager.UI.ViewModels.Documents;
@@ -133,7 +134,19 @@ public sealed partial class MasterViewModel : DocumentViewModelBase
 
         try
         {
-            var result = await _master.GetBoardAsync(CampaignFilter(), cancellationToken).ConfigureAwait(true);
+            Guid? campaign;
+            Result<MasterBoard> result;
+
+            do
+            {
+                campaign = CampaignFilter();
+                var requested = campaign;
+
+                result = await Task
+                    .Run(() => _master.GetBoardAsync(requested, cancellationToken), cancellationToken)
+                    .ConfigureAwait(true);
+            }
+            while (campaign != CampaignFilter());
 
             if (result.IsFailure)
             {
@@ -453,8 +466,9 @@ public sealed partial class MasterViewModel : DocumentViewModelBase
             ? null
             : Rows.Select(row => row.Id).ToList();
 
-        var page = await _history
-            .GetAsync(new HistoryQuery(characters, Limit: JournalLimit), cancellationToken)
+        var query = new HistoryQuery(characters, Limit: JournalLimit);
+        var page = await Task
+            .Run(() => _history.GetAsync(query, cancellationToken), cancellationToken)
             .ConfigureAwait(true);
 
         Journal.Clear();
